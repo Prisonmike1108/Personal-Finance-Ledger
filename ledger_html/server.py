@@ -193,20 +193,17 @@ def anim_css_html() -> str:
     kind = a["bg"] if a["on"] else "None"
     css = [f":root{{--spd:{fd.ANIM_SPEEDS.get(a['speed'], 1.0)}}}"]
     if kind != "None":
-        css.append('body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;'
-                   '-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 28%,transparent 80%);'
-                   'mask-image:linear-gradient(to bottom,#000 0%,#000 28%,transparent 80%)}')
-        if kind == "Columns":
-            img, size, start, end, steps = fd.glow_columns_css(ui)
-            css.append(f"body::before{{opacity:{ui['glow']};background-image:{img};background-repeat:repeat-y;background-size:{size};"
-                       f"background-position:{start};animation:col-flow calc(4.2s * var(--spd)) steps({steps}) infinite}}"
-                       f"@keyframes col-flow{{to{{background-position:{end}}}}}")
-        else:
-            css.append(fd.bg_css(ui, kind).replace('[data-testid="stAppViewContainer"]', "body"))
+        # the moving background lives in #bgfx (layers the graphics card slides and fades; see fd.bg_layers_css)
+        layers, svg = fd.bg_layers_css(ui, kind)
+        css.append("#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}"
+                   "#bgfx>i{display:none;position:absolute;left:0;top:0;will-change:transform;backface-visibility:hidden;background-repeat:repeat}")
+        css.append(layers)
+        if svg:
+            css.append(f':root{{--bgfx-svg:"{svg}"}}')
     if f["enter"]:
         css.append("@keyframes fade-in-up{from{opacity:0;transform:translateY(16px)}}"
                    ".card:not(.soon),.kpi,.hero{animation:fade-in-up 400ms cubic-bezier(.22,1,.36,1) backwards}")
-    css.append("@media(prefers-reduced-motion:reduce){body::before,body::after,.card,.kpi,.hero{animation:none!important}}")
+    css.append("@media(prefers-reduced-motion:reduce){#bgfx>i,#bgfx svg *,.card,.kpi,.hero{animation:none!important}}")
     return "".join(css)
 
 
