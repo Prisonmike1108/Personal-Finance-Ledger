@@ -7,6 +7,8 @@ changed it saves a timestamped copy in finance_data/backups, and "Undo" puts the
 
 Environment: FINANCE_DATA_DIR points it at another data folder (for example finance_data_test).
 """
+import base64
+import gzip
 import hashlib
 import hmac
 import ipaddress
@@ -172,8 +174,8 @@ def set_data_dir(test: bool) -> None:
     JOURNAL.clear()
 
 
-def anim_state() -> dict:
-    s = real_settings()
+def anim_state(s: dict | None = None) -> dict:
+    s = s if s is not None else real_settings()
     style = s.get("anim_style") if s.get("anim_style") in fd.ANIM_STYLES else "Prismatic"
     f = fd.ANIM_STYLES[style]
     on = bool(s.get("animations", True))
@@ -181,6 +183,13 @@ def anim_state() -> dict:
     if bg not in fd.ANIM_BGS and bg != "Columns":
         bg = "None"  # a choice that no longer exists (the old Weather: Auto)
     return dict(on=on, style=style, speed=s.get("anim_speed") if s.get("anim_speed") in fd.ANIM_SPEEDS else "Calm", bg=bg)
+
+
+ANIM_BASE_CSS = ("#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}"
+                 "#bgfx>i{display:none;position:absolute;left:0;top:0;will-change:transform;backface-visibility:hidden;background-repeat:repeat}")
+ANIM_ENTER_CSS = ("@keyframes fade-in-up{from{opacity:0;transform:translateY(16px)}}"
+                  ".card:not(.soon),.kpi,.hero{animation:fade-in-up 400ms cubic-bezier(.22,1,.36,1) backwards}")
+ANIM_REDUCED_CSS = "@media(prefers-reduced-motion:reduce){#bgfx>i,#bgfx svg *,.card,.kpi,.hero{animation:none!important}}"
 
 
 def anim_css_html() -> str:
@@ -195,26 +204,24 @@ def anim_css_html() -> str:
     if kind != "None":
         # the moving background lives in #bgfx (layers the graphics card slides and fades; see fd.bg_layers_css)
         layers, svg = fd.bg_layers_css(ui, kind)
-        css.append("#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}"
-                   "#bgfx>i{display:none;position:absolute;left:0;top:0;will-change:transform;backface-visibility:hidden;background-repeat:repeat}")
+        css.append(ANIM_BASE_CSS)
         css.append(layers)
         if svg:
             css.append(f':root{{--bgfx-svg:"{svg}"}}')
     if f["enter"]:
-        css.append("@keyframes fade-in-up{from{opacity:0;transform:translateY(16px)}}"
-                   ".card:not(.soon),.kpi,.hero{animation:fade-in-up 400ms cubic-bezier(.22,1,.36,1) backwards}")
-    css.append("@media(prefers-reduced-motion:reduce){#bgfx>i,#bgfx svg *,.card,.kpi,.hero{animation:none!important}}")
+        css.append(ANIM_ENTER_CSS)
+    css.append(ANIM_REDUCED_CSS)
     return "".join(css)
 
 
-def theme_payload() -> dict:
-    s = real_settings()
+def theme_payload(s: dict | None = None) -> dict:
+    s = s if s is not None else real_settings()
     ui = fd.build_ui(s.get("theme"), bool(s.get("dark_mode")))
     return dict(ui={k: v for k, v in ui.items() if isinstance(v, (str, int, float, bool, list, dict))},
                 sem=fd.semantic_colors(ui), status=fd.status_palette(ui), dark=bool(ui["dark_mode"]),
                 themes=[dict(key=k, name=v["name"]) for k, v in fd.THEMES.items()], theme=s.get("theme"),
                 test_mode=fd.DATA_DIR != fd.REAL_DIR,
-                anim=anim_state(), anim_opts=dict(styles=list(fd.ANIM_STYLES), backgrounds=list(fd.ANIM_BGS), speeds=list(fd.ANIM_SPEEDS)))
+                anim=anim_state(s), anim_opts=dict(styles=list(fd.ANIM_STYLES), backgrounds=list(fd.ANIM_BGS), speeds=list(fd.ANIM_SPEEDS)))
 
 
 def cat_groups(c: Ctx, cats: list) -> dict:
@@ -1714,44 +1721,70 @@ def snapshot_html(omit: set | None = None) -> str:
             continue
         break
     snap_omit(get, {str(x).strip().lower() for x in (omit or ())})
-    css = fd_anim = anim_css_html()
-    wx = re.search(r'--bgfx-svg:"([^"]+)"', fd_anim)
-    svgs = {}
-    if wx:
-        f = st / "weather" / f"{wx.group(1)}.svg"
-        if f.is_file():
-            svgs[wx.group(1)] = f.read_text(encoding="utf-8")
+    # the look: every theme in light and dark, with each background drawn in its colors, packed small, so Appearance works in the file
+    rs = real_settings()
+    pack: dict = {}
+    for tk in fd.THEMES:
+        for dk in (False, True):
+            ui = fd.build_ui(tk, dk)
+            t = theme_payload({**rs, "theme": tk, "dark_mode": dk})
+            bgs = {}
+            for bg in fd.ANIM_BGS:
+                if bg != "None":
+                    lay, sv = fd.bg_layers_css(ui, bg)
+                    bgs[bg] = [lay, sv]
+            pack[f"{tk}|{int(dk)}"] = {"t": t, "bg": bgs}
+    svgs = {f.stem: f.read_text(encoding="utf-8") for f in (st / "weather").glob("*.svg")}
+    st0 = anim_state()
+    look = {"pack": pack, "svg": svgs, "speeds": fd.ANIM_SPEEDS, "styles": {k: bool(v["enter"]) for k, v in fd.ANIM_STYLES.items()},
+            "base": ANIM_BASE_CSS, "enter": ANIM_ENTER_CSS, "reduced": ANIM_REDUCED_CSS, "bgs": list(fd.ANIM_BGS),
+            "L": {"theme": rs.get("theme"), "dark": bool(rs.get("dark_mode")), "on": st0["on"], "style": st0["style"], "speed": st0["speed"], "bg": st0["bg"]}}
+    lookz = base64.b64encode(gzip.compress(json.dumps(clean(look)).encode(), 9)).decode()
+    get.pop("/api/theme", None)
     asof = date.today().strftime("%B %d, %Y").replace(" 0", " ")
-    data = {"asof": asof, "get": get, "debt": debt, "css": css, "svg": svgs, "cur": cur}
-    blob = json.dumps(clean(data)).replace("</", "<\/").replace("\u2028", "\u2028").replace("\u2029", "\u2029")
+    data = {"asof": asof, "get": get, "debt": debt, "cur": cur}
+    blob = json.dumps(clean(data)).replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     shim = (r"""(()=>{const D=window.__SNAP,res=(b,c=200,t="application/json")=>new Response(typeof b==="string"?b:JSON.stringify(b),{status:c,headers:{"Content-Type":t}});
-window.fetch=(u,o)=>{u=String(u);const[p,q=""]=u.split("?"),sp=new URLSearchParams(q);
-if(o&&o.method==="POST")return Promise.resolve(res({error:"This is a snapshot from "+D.asof+", so changes aren't saved."},400));
-if(p==="/api/animcss")return Promise.resolve(res(D.css,200,"text/css"));
-if(p.startsWith("/weather/")){const n=decodeURIComponent(p.slice(9).replace(/\.svg$/,""));return Promise.resolve(res(D.svg[n]||"",200,"image/svg+xml"));}
+const LK=(async()=>{const b=Uint8Array.from(atob(window.__LOOK),c=>c.charCodeAt(0));return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json();})();
+let L=null;const KEYS={theme:"theme",dark_mode:"dark",animations:"on",anim_style:"style",anim_speed:"speed",anim_bg:"bg"};
+window.fetch=async(u,o)=>{u=String(u);const[p,q=""]=u.split("?"),sp=new URLSearchParams(q);
+if(o&&o.method==="POST"){let b={};try{b=JSON.parse(o.body||"{}")}catch(e){}
+ if(p==="/api/settings"&&b.set&&Object.keys(b.set).every(k=>k==="app_name"||k==="name_asked"||k in KEYS)){const k=await LK;L=L||{...k.L};
+  for(const x in b.set)if(x in KEYS)L[KEYS[x]]=b.set[x];if("app_name"in b.set)D.get["/api/meta"].app_name=b.set.app_name;return res({message:"ok"});}
+ return res({error:"This is a snapshot from "+D.asof+", so changes aren't saved."},400);}
+if(p==="/api/theme"||p==="/api/animcss"||p.startsWith("/weather/")){const k=await LK;L=L||{...k.L};const P=k.pack[L.theme+"|"+(L.dark?1:0)]||Object.values(k.pack)[0];
+ const bg=k.bgs.includes(L.bg)||L.bg==="Columns"?L.bg:"None";
+ if(p==="/api/theme")return res({...P.t,dark:!!L.dark,theme:L.theme,anim:{on:!!L.on,style:L.style,speed:L.speed,bg}});
+ if(p==="/api/animcss"){const kind=L.on?bg:"None",bb=P.bg[kind==="Columns"?"Columns":kind];let c=":root{--spd:"+(k.speeds[L.speed]||1)+"}";
+  if(kind!=="None"&&bb){c+=k.base+bb[0]+(bb[1]?':root{--bgfx-svg:"'+bb[1]+'"}':"");}if(L.on&&k.styles[L.style])c+=k.enter;return res(c+k.reduced,200,"text/css");}
+ const n=decodeURIComponent(p.slice(9).replace(/\.svg$/,""));return res(k.svg[n]||"",200,"image/svg+xml");}
 if(p==="/api/forecast/debt"){const x=+sp.get("extra")||0,t=sp.get("through")||"";let b=null,bd=1e18;
  for(const e of D.debt){const d=Math.abs(e[0]-x)*1000+Math.abs(new Date(e[1])-new Date(t))/864e5;if(d<bd){bd=d;b=e[2];}}
- return Promise.resolve(res(b||{has_debt:false,owed:0}));}
+ return res(b||{has_debt:false,owed:0});}
 let k=p;if(p==="/api/overview"||p==="/api/plan")k=p+"?period="+(sp.get("period")||D.cur);else if(p==="/api/analysis"&&sp.get("from")&&D.get[p+"?from="+sp.get("from")])k=p+"?from="+sp.get("from");
-return Promise.resolve(D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},404));};})();""")
+return D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},404);};})();""")
     h = (st / "index.html").read_text(encoding="utf-8")
     h = re.sub(r'<link rel="stylesheet" href="(style|setup)\.css">', lambda mm: f"<style>{(st / (mm.group(1) + '.css')).read_text(encoding='utf-8')}</style>" if mm.group(1) == "style" else "", h)
     h = h.replace("</head>", "<style>.snaptag{font-size:.78rem;padding:5px 11px;border:1px solid var(--bd,#8884);border-radius:99px;white-space:nowrap}"
                   "#an .fld{display:none}#an .anctl{gap:0}</style></head>", 1)
     h = h.replace('<button class="b" id="undo" title="Put back the last file changed">Undo</button>',
-                  f'<button id="undo" hidden></button><span class="snaptag" title="This file is a copy of the ledger on that day. Nothing in it changes.">Snapshot of {asof}</span>')
+                  f'<button id="undo" hidden></button><span class="snaptag" title="This file is a copy of the ledger on that day. Nothing in it changes.">Snapshot of {asof}</span>'
+                  '<select id="snaptv" class="snaptag" aria-label="Screen size" title="TV mode: a bigger view for a TV, without the editing controls"><option value="">Normal view</option><option value="1080">TV 1080p</option><option value="4k">TV 4K</option></select>')
     h = h.replace('<button data-t="tx">Transactions</button>', "").replace('<button data-t="em">Email</button>', "")
-    h = re.sub(r'<nav class="rail".*?</nav>', "", h, flags=re.S)
-    h = re.sub(r'<aside id="panel"[^>]*></aside>', "", h)
+    h = re.sub(r'(<nav class="rail".*?>)(.*?)(</nav>)', lambda mm: mm.group(1) + "".join(re.findall(r'<button class="rt" data-sec="look".*?</button>', mm.group(2), flags=re.S)) + mm.group(3), h, flags=re.S)
 
     def script(mm):
         n = mm.group(1)
-        if n in ("settings", "email", "setup"):
+        if n in ("email", "setup"):
             return ""
-        return "<script>" + (st / f"{n}.js").read_text(encoding="utf-8").replace("</script", "<\/script") + "</script>"
+        return "<script>" + (st / f"{n}.js").read_text(encoding="utf-8").replace("</script", "<\\/script") + "</script>"
     h = re.sub(r'<script src="(\w+)\.js"></script>', script, h)
     # the snapshot's data and its stand-in for the server go first, before any page script runs
-    return h.replace("<body>", f"<body>\n<script>window.__SNAP={blob};{shim}</script>", 1)
+    tv = ("""(()=>{const sel=document.getElementById("snaptv"),ov=()=>document.querySelector('#tabs [data-t=ov]');
+const set=v=>{document.body.classList.toggle("tv",!!v);document.body.style.zoom=v==="4k"?2:v?1.35:"";sel.value=v||"";if(v)ov().click();};
+sel.onchange=()=>set(sel.value);document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("tv"))set("");});})();""")
+    h = h.replace("</body>", f"<script>{tv}</script></body>", 1)
+    return h.replace("<body>", f'<body>\n<script>window.__SNAP={blob};window.__LOOK="{lookz}";{shim}</script>', 1)
 
 
 class Handler(BaseHTTPRequestHandler):
