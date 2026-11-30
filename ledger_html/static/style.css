@@ -95,7 +95,7 @@ body[data-sec="menu"] .rt[data-sec="menu"] svg{transform:rotate(90deg)}
 #panel{position:fixed;top:0;bottom:0;left:var(--rail);width:350px;z-index:65;background:color-mix(in srgb,var(--card) 94%,var(--bg));border-right:1px solid var(--line);padding:.6rem 18px 18px;overflow:auto;
   visibility:hidden;transform:translateX(calc(-100% - var(--rail)));transition:transform var(--dur) var(--ease),box-shadow var(--dur) ease,visibility 0s linear var(--dur);will-change:transform}
 body[data-sec] #panel{visibility:visible;transform:none;box-shadow:14px 0 44px -14px rgba(0,0,0,.45);transition-delay:0s}
-.psec{display:none}body[data-last="menu"] .psec[data-s="menu"],body[data-last="look"] .psec[data-s="look"],body[data-last="tv"] .psec[data-s="tv"],body[data-last="lan"] .psec[data-s="lan"],body[data-last="imp"] .psec[data-s="imp"],body[data-last="test"] .psec[data-s="test"]{display:block;animation:ft-rise .22s var(--ease) both}
+.psec{display:none}body[data-last="menu"] .psec[data-s="menu"],body[data-last="look"] .psec[data-s="look"],body[data-last="tv"] .psec[data-s="tv"],body[data-last="lan"] .psec[data-s="lan"],body[data-last="imp"] .psec[data-s="imp"],body[data-last="test"] .psec[data-s="test"],body[data-last="share"] .psec[data-s="share"]{display:block;animation:ft-rise .22s var(--ease) both}
 @keyframes ft-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .ptitle{font-size:1.55rem;letter-spacing:.01em;color:var(--tx);padding:.4rem 0 .6rem}
 .pbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}.pbox .hint{margin:4px 0 8px}.pfoot{margin-top:8px}#panel input[type=password],#panel input[type=text]{width:100%}
@@ -454,3 +454,22 @@ dialog .anchk label{display:flex;align-items:center;gap:8px;margin:3px 0;color:v
 
 /* nothing animates while the page is out of sight (see ledgerPause in app.js) */
 html.paused *,html.paused *::before,html.paused *::after,html.paused body::before,html.paused body::after{animation-play-state:paused!important}
+
+/* the section list on every tab (secnav.js): same look as the Plan tab's, in a left column that follows you down the page */
+section.hasnav{display:grid;grid-template-columns:190px minmax(0,1fr);column-gap:26px;align-items:start}
+section.hasnav>:not(.secnav){grid-column:2;min-width:0}
+section.hasnav>.secnav{grid-column:1;grid-row:1/span 40;position:sticky;top:132px;display:flex;flex-direction:column;gap:2px}
+.secnav a{padding:9px 14px;border-left:3px solid var(--line);border-radius:0 8px 8px 0;font-size:.95rem;cursor:pointer;color:color-mix(in srgb,var(--tx) 78%,var(--card))}
+.secnav a:hover{background:color-mix(in srgb,var(--pri) 10%,transparent);border-left-color:var(--pri)}
+.secnav a.on{color:var(--tx);font-weight:700;border-left-color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+.secnav a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+@media(max-width:1100px){section.hasnav{grid-template-columns:minmax(0,1fr)}section.hasnav>:not(.secnav),section.hasnav>.secnav{grid-column:1}
+  section.hasnav>.secnav{grid-row:auto;position:static;flex-direction:row;flex-wrap:wrap;gap:8px;margin-bottom:12px}.secnav a{border:1px solid var(--line);border-radius:99px;padding:6px 14px}}
+body.tv .secnav{display:none}body.tv section.hasnav{display:block}
+
+/* Share a snapshot: the "leave out" menu */
+.msel{margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--card2)}
+.msel>summary{padding:8px 10px;cursor:pointer;font-size:.85rem;list-style:none}.msel>summary::after{content:"⌄";float:right}
+.msel[open]>summary{border-bottom:1px solid var(--line)}
+.mselbox{padding:8px}.mselbox input[type=search]{width:100%;margin-bottom:6px}
+.msl{max-height:240px;overflow:auto}.msl .mg{font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin:8px 0 2px}.msl .tog{display:flex;gap:6px;padding:3px 0}

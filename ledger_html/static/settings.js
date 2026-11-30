@@ -60,8 +60,21 @@ function panel() {
     <div class="pbox"><label class="tog"><input type="radio" name="imode" value="append" checked> Append (skip duplicates)</label><p class="hint">Adds new rows and skips anything already imported.</p>
     <label class="tog"><input type="radio" name="imode" value="replace"> Replace this file's dates</label><p class="hint">Swaps out bank rows on the dates the file covers; hand-entered ones stay.</p>
     <input type="file" id="d_file" accept=".csv,.xlsx,.xls"><div id="d_map"></div></div></div>
+  <div class="psec" data-s="share"><div class="ptitle">Share a snapshot</div><div class="pbox"><p class="hint">Save the Overview, Cash Forecast, Analysis and Plan tabs as one file, frozen on today's numbers. Send it to anyone: it opens in their browser by double-click, nothing to install. They can click around and try the what-if sliders, but nothing changes in your ledger and it does not update.</p>
+    <p class="hint">It includes your amounts and the names of your bills and expenses, but not the Transactions list or your email settings.</p>
+    <details class="msel" id="d_omit"><summary id="d_omit_sum">Leave out nothing</summary><div class="mselbox">
+      <input type="search" id="d_omit_q" placeholder="Find a category" aria-label="Find a category">
+      <div class="msl">${(groups => groups.map(([g, l]) => `<div class="mg">${g}</div>` + l.map(c => `<label class="tog"><input type="checkbox" data-c="${esc(c)}"> ${esc(c)}</label>`).join("")).join(""))(CAT_GROUPS.map(g => [g, S.meta.categories.filter(c => (S.meta.category_groups?.[c] || "Extras") === g)]).filter(x => x[1].length))}</div></div></details>
+    <p class="hint">Ticked items are left out of the file. The totals stay the same, so the Overview numbers still add up to what you really have.</p>
+    <a class="b pri" id="d_snap" href="/api/snapshot" download style="display:inline-block;margin-top:6px;text-decoration:none">Save snapshot file</a></div></div>
   <div class="psec" data-s="test"><div class="ptitle">Test data</div><div class="pbox"><label class="tog"><input type="checkbox" id="d_test" ${S.meta.test_mode ? "checked" : ""}> Use sample data</label><p class="hint">Made-up numbers in their own folder. Your real data is untouched.</p>
     ${S.meta.test_mode ? `<div class="ctrl"><button class="b" id="d_shuf">Shuffle test data</button><button class="b" id="d_reset">Reset test data</button></div>` : ""}</div></div>`;
+  { const d = $("d_omit"); if (d) {  // the snapshot's "leave out" menu: the file link carries the ticked names
+    const upd = () => { const on = [...d.querySelectorAll("input[data-c]:checked")].map(x => x.dataset.c);
+      $("d_snap").href = "/api/snapshot" + (on.length ? "?" + on.map(c => "omit=" + encodeURIComponent(c)).join("&") : "");
+      $("d_omit_sum").textContent = on.length ? `Leaving out ${on.length}: ${on.slice(0, 2).join(", ")}${on.length > 2 ? "…" : ""}` : "Leave out nothing"; };
+    d.onchange = upd;
+    $("d_omit_q").oninput = () => { const q = $("d_omit_q").value.trim().toLowerCase(); d.querySelectorAll("label.tog").forEach(l => l.style.display = l.textContent.toLowerCase().includes(q) ? "" : "none"); }; } }
   p.querySelectorAll(".pnav li").forEach(li => li.onclick = () => { const b = $("tabs").querySelector(`[data-t="${li.dataset.t}"]`); if (b) b.click(); closeSec(); });
   p.querySelectorAll(".pnav li").forEach(li => li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); li.click(); } });
   const look = () => api("/api/settings", {set: {theme: $("d_theme").value, dark_mode: $("d_dark").checked}}).then(() => api("/api/theme")).then(th => { applyTheme(th); panel(); renderOverview(); if (FC.init) computeAll(); }).catch(fail);

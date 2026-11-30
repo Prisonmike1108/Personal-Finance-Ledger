@@ -435,7 +435,7 @@ Promise.all([api("/api/theme"), api("/api/meta")]).then(([t, m]) => {
   if (m.dev_reload) { let last = null; setInterval(() => document.hidden ? null : api("/api/devstamp").then(r => { if (last !== null && r.stamp !== last) location.reload(); last = r.stamp; }).catch(() => {}), 1500); }  // optional "dev_reload": true in settings.json: reload when a page file changes
   applyName(m.app_name);  // the name you gave your ledger (blank keeps the default)
   if (!m.name_asked && !m.needs_setup) nameDialog();  // first visit (or first visit after an update): ask what to call it
-  if (!m.email_enabled) $("tabs").querySelector('[data-t="em"]').style.display = "none";  // the payday email isn't part of every edition
+  if (!m.email_enabled) { const em = $("tabs").querySelector('[data-t="em"]'); if (em) em.style.display = "none"; }  // the payday email isn't part of every edition
   if (m.needs_setup) return showSetup();
   return api("/api/transactions").then(tx => {
     S.tx = tx;

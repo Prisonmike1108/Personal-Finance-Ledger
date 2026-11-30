@@ -1656,6 +1656,103 @@ def lan_set(enabled: bool, pin: str, signout: bool = False) -> str:
     lan_stop()
     return "Phone access is off."
 
+# ---------- a snapshot: the dashboard frozen on today's numbers, as one HTML file anyone can open ----------
+def snap_omit(get: dict, omit: set) -> None:
+    """Take the named bills, budgets and categories out of the lists a snapshot shows. Totals were worked out already, so they don't change."""
+    if not omit:
+        return
+    gone = lambda v: str(v).strip().lower() in omit  # noqa: E731
+    lists = {"lines": "item", "chips": "item", "extras": "item", "went": "category", "master": "item", "budgets": "category", "limits": "category",
+             "rules": "category", "xcats": "name", "onetime": "name", "debts": "name", "bills": "name", "all_bills": "name", "alerts": "name"}
+    for k, d in get.items():
+        if not isinstance(d, dict):
+            continue
+        for lst, key in lists.items():
+            if isinstance(d.get(lst), list):
+                d[lst] = [r for r in d[lst] if not (isinstance(r, dict) and gone(r.get(key, "")))]
+
+        def scrub(o):  # plain lists of names (the category menus, the order of the bill chips) and name -> group maps
+            if isinstance(o, dict):
+                for kk in [kk for kk in o if kk == "category_groups"]:
+                    o[kk] = {n: g for n, g in o[kk].items() if not gone(n)}
+                for v in o.values():
+                    scrub(v)
+            elif isinstance(o, list):
+                o[:] = [x for x in o if not (isinstance(x, str) and gone(x))]
+                for x in o:
+                    scrub(x)
+        scrub(d)
+
+
+def snapshot_html(omit: set | None = None) -> str:
+    """One self-contained .html file: the pages, styles and scripts of this app plus the numbers they would have asked the server for,
+    answered from the file itself. Nothing is sent anywhere and nothing is saved. It opens by double-click, so it can be emailed."""
+    c = Ctx()
+    st = HERE / "static"
+    m = meta(c)
+    cur = m["current"]
+    m.update(needs_setup=False, email_enabled=False, can_undo=False, data_dir="", lan={}, import_prompt=False, test_mode=False, dev_reload=False)
+    get: dict = {"/api/meta": m, "/api/theme": theme_payload(), "/api/transactions": [], "/api/forecast": forecast_state(c)}
+    for p_ in m["periods"]:
+        get[f"/api/overview?period={p_['start']}"] = overview(c, p_["start"])
+        get[f"/api/plan?period={p_['start']}"] = plan_state(c, p_["start"])
+    an = clean(bills_trend(c, "", ""))
+    get["/api/analysis"] = an
+    for start in an.get("span", {}).get("all", [])[1:]:  # "Last 3" and "Last 6" start at one of these
+        get["/api/analysis?from=" + start["period"]] = clean(bills_trend(c, start["period"], ""))
+    # the debt sliders ask for a payoff date at any amount, so answer from a grid of amounts and the nearest paycheck date
+    debt: list = []
+    rows = get["/api/forecast"].get("rows", [])
+    ends = sorted({r["end"] for r in rows if r.get("phase") != "past" and r.get("end")})
+    for extra in range(0, 3001, 10):
+        for end in ends:
+            d = debt_summary(float(extra), end)
+            debt.append([extra, end, d])
+            if not d.get("has_debt"):
+                break
+        else:
+            continue
+        break
+    snap_omit(get, {str(x).strip().lower() for x in (omit or ())})
+    css = fd_anim = anim_css_html()
+    wx = re.search(r'--bgfx-svg:"([^"]+)"', fd_anim)
+    svgs = {}
+    if wx:
+        f = st / "weather" / f"{wx.group(1)}.svg"
+        if f.is_file():
+            svgs[wx.group(1)] = f.read_text(encoding="utf-8")
+    asof = date.today().strftime("%B %d, %Y").replace(" 0", " ")
+    data = {"asof": asof, "get": get, "debt": debt, "css": css, "svg": svgs, "cur": cur}
+    blob = json.dumps(clean(data)).replace("</", "<\/").replace("\u2028", "\u2028").replace("\u2029", "\u2029")
+    shim = (r"""(()=>{const D=window.__SNAP,res=(b,c=200,t="application/json")=>new Response(typeof b==="string"?b:JSON.stringify(b),{status:c,headers:{"Content-Type":t}});
+window.fetch=(u,o)=>{u=String(u);const[p,q=""]=u.split("?"),sp=new URLSearchParams(q);
+if(o&&o.method==="POST")return Promise.resolve(res({error:"This is a snapshot from "+D.asof+", so changes aren't saved."},400));
+if(p==="/api/animcss")return Promise.resolve(res(D.css,200,"text/css"));
+if(p.startsWith("/weather/")){const n=decodeURIComponent(p.slice(9).replace(/\.svg$/,""));return Promise.resolve(res(D.svg[n]||"",200,"image/svg+xml"));}
+if(p==="/api/forecast/debt"){const x=+sp.get("extra")||0,t=sp.get("through")||"";let b=null,bd=1e18;
+ for(const e of D.debt){const d=Math.abs(e[0]-x)*1000+Math.abs(new Date(e[1])-new Date(t))/864e5;if(d<bd){bd=d;b=e[2];}}
+ return Promise.resolve(res(b||{has_debt:false,owed:0}));}
+let k=p;if(p==="/api/overview"||p==="/api/plan")k=p+"?period="+(sp.get("period")||D.cur);else if(p==="/api/analysis"&&sp.get("from")&&D.get[p+"?from="+sp.get("from")])k=p+"?from="+sp.get("from");
+return Promise.resolve(D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},404));};})();""")
+    h = (st / "index.html").read_text(encoding="utf-8")
+    h = re.sub(r'<link rel="stylesheet" href="(style|setup)\.css">', lambda mm: f"<style>{(st / (mm.group(1) + '.css')).read_text(encoding='utf-8')}</style>" if mm.group(1) == "style" else "", h)
+    h = h.replace("</head>", "<style>.snaptag{font-size:.78rem;padding:5px 11px;border:1px solid var(--bd,#8884);border-radius:99px;white-space:nowrap}"
+                  "#an .fld{display:none}#an .anctl{gap:0}</style></head>", 1)
+    h = h.replace('<button class="b" id="undo" title="Put back the last file changed">Undo</button>',
+                  f'<button id="undo" hidden></button><span class="snaptag" title="This file is a copy of the ledger on that day. Nothing in it changes.">Snapshot of {asof}</span>')
+    h = h.replace('<button data-t="tx">Transactions</button>', "").replace('<button data-t="em">Email</button>', "")
+    h = re.sub(r'<nav class="rail".*?</nav>', "", h, flags=re.S)
+    h = re.sub(r'<aside id="panel"[^>]*></aside>', "", h)
+
+    def script(mm):
+        n = mm.group(1)
+        if n in ("settings", "email", "setup"):
+            return ""
+        return "<script>" + (st / f"{n}.js").read_text(encoding="utf-8").replace("</script", "<\/script") + "</script>"
+    h = re.sub(r'<script src="(\w+)\.js"></script>', script, h)
+    # the snapshot's data and its stand-in for the server go first, before any page script runs
+    return h.replace("<body>", f"<body>\n<script>window.__SNAP={blob};{shim}</script>", 1)
+
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 60  # a device that opens a connection and says nothing is let go after a minute
@@ -1663,7 +1760,7 @@ class Handler(BaseHTTPRequestHandler):
     def _is_local(self) -> bool:
         return self.client_address[0] in ("127.0.0.1", "::1")
 
-    def _send(self, obj, code: int = 200, ctype: str = "application/json") -> None:
+    def _send(self, obj, code: int = 200, ctype: str = "application/json", headers: dict | None = None) -> None:
         body = obj if isinstance(obj, bytes) else json.dumps(clean(obj)).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -1673,6 +1770,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for k_, v_ in (headers or {}).items():
+            self.send_header(k_, v_)
         self.end_headers()
         self.wfile.write(body)
 
@@ -1799,6 +1898,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(overview(c, q.get("period") or fd.current_period(c.starts)))
             if u.path == "/api/transactions":
                 return self._send(transactions(Ctx()))
+            if u.path == "/api/snapshot":
+                if not self._is_local():
+                    return self._send({"error": "Snapshots are made on the PC itself."}, 403)
+                name = f"Ledger snapshot {date.today().isoformat()}.html"
+                return self._send(snapshot_html(set(parse_qs(u.query).get("omit", []))).encode("utf-8"), ctype="text/html; charset=utf-8",
+                                  headers={"Content-Disposition": f'attachment; filename="{name}"'})
             if u.path == "/api/animcss":
                 return self._send(anim_css_html().encode(), ctype="text/css; charset=utf-8")
             if u.path == "/api/email/task":  # looked up apart from the Email tab itself, because Task Scheduler is slow to answer
