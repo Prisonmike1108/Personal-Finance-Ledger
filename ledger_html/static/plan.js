@@ -54,7 +54,7 @@ async function loadPlan() {
 function renderPlan() {
   const P = PLAN.data, host = $("pl");
   const sec = (id, name, tip) => `<h3 class="sec" id="${id}">${name} <u class="hp" title="${tip}">ⓘ</u></h3>`;
-  host.innerHTML = `<div class="plgrid"><nav class="jump" aria-label="Plan sections"><a data-j="p_inc" tabindex="0" role="link">Income</a><a data-j="p_bills" tabindex="0" role="link">Bills &amp; budgets</a><a data-j="p_extras" tabindex="0" role="link">Extras</a><a data-j="p_rules" tabindex="0" role="link">Rules</a></nav><div class="stack">
+  host.innerHTML = `<div class="plgrid"><nav class="jump" aria-label="Plan sections"><a data-j="p_inc" tabindex="0" role="link">Income</a><a data-j="p_bills" tabindex="0" role="link">Bills &amp; budgets</a><a data-j="p_extras" tabindex="0" role="link">Extras &amp; rules</a></nav><div class="stack">
     <div class="card${S.meta && S.meta.hide_budget_mode ? " hide" : ""}" id="pm_card"><h2 class="lab">How you budget</h2>
       <div class="ctrl"><div class="seg" id="pm_mode"><button type="button" data-m="biweekly">Every two weeks</button><button type="button" data-m="monthly">Monthly</button></div>
         <label class="fl hide" id="pm_dw" style="margin:0">Month starts on day <select id="pm_day"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option></select></label>
@@ -69,23 +69,23 @@ function renderPlan() {
       <div class="edbar"><span>Plan runs through <b>${esc(P.runs_through)}</b></span><input type="number" id="more_n" min="1" max="26" value="6" style="width:80px"><button class="b" id="more_go">Add pay periods</button></div></div>
     <div class="card"><h2 class="lab">Budget limits</h2><p class="hint">Budgets count in every pay period at their full limit until that paycheck ends (or what you spent, if more). Names must match your rule categories.</p><div id="g_bud"></div></div>
     <div class="card"><h2 class="lab">Spending limits</h2><p class="hint">A limit is a yardstick, not a budget: it sets no money aside, so nothing is held back from Safe to spend. The Overview just shows whether you're under or over it this paycheck (like Gas). The spending itself still counts as an Extra as it happens. Names must match your categories.</p><div id="g_lim"></div></div>
-    ${sec("p_extras", "Extras", "Unplanned spending. Manage the extra categories here; this paycheck's extras are on the Overview.")}
+    ${sec("p_extras", "Extras &amp; rules", "Unplanned spending and its categories: rename or merge them here, and set the rules that file bank descriptions under them. This paycheck's extras are on the Overview.")}
     <div class="card"><h2 class="lab">One time future expense</h2><p class="hint">Something you know you will pay once, like a tattoo or a trip deposit. It counts as an extra in the pay period its date falls in (and in the Cash Forecast) until the real charge lands. When an imported charge looks like it, the Transactions tab offers to file it under this name and removes the entry here. Filing a charge under the same name does the same thing.</p><div id="g_ot"></div></div>
     <div class="card"><h2 class="lab">Extra categories</h2><p class="hint">Every extra category you use. Name pieces of a trip like "UK Trip - Dining Out" to group them. Tick One-off for curveballs: they still count in totals but not in "typical extras". Click a category name to rename it everywhere. To merge two, rename one to the other's exact name.</p><div id="g_xc"></div></div>
-    <div class="card"><h2 class="lab">Extras by pay period (paycheck start date)</h2><div id="x_chart"></div></div>
-    ${sec("p_rules", "Rules", "How bank descriptions get their categories automatically, and a tool to rename or merge a category everywhere.")}
-    <div class="card"><h2 class="lab">Auto-categorize rules</h2><p class="hint">If a bank description contains the keyword, it gets the category. First match wins, so keep specific rules above general ones. Categories with "income" in the name count as income.</p><div id="g_rules"></div></div>
     <div class="card"><h2 class="lab">Rename or merge a category</h2><p class="hint">For two names that mean the same thing. Updates rules, transactions, plans and budgets at once.</p>
       <div class="rn"><label>Rename this<select id="rn_old"><option value=""></option>${P.names.map(n => `<option>${esc(n)}</option>`).join("")}</select></label>
       <label>Merge into an existing category<select id="rn_into"><option value=""></option>${P.names.map(n => `<option>${esc(n)}</option>`).join("")}</select></label>
       <label>Or rename to a new name<input type="text" id="rn_new" placeholder="e.g. Onpoint"></label><button class="b pri" id="rn_go" disabled>Rename everywhere</button></div></div>
+    <div class="card"><h2 class="lab">Auto-categorize rules</h2><p class="hint">If a bank description contains the keyword, it gets the category. First match wins, so keep specific rules above general ones. Categories with "income" in the name count as income.</p><div id="g_rules"></div></div>
+    <details class="card tuck"><summary class="lab">Extras by pay period (paycheck start date)</summary><div id="x_chart"></div></details>
     ${P.can_undo_rec ? `<div><button class="b" id="rec_undo">Undo last save</button></div>` : ""}</div></div>`;
-  host.querySelectorAll("[data-j]").forEach(a => a.onclick = () => $(a.dataset.j).scrollIntoView({behavior: "smooth", block: "start"}));
-  host.querySelectorAll("[data-j]").forEach(a => a.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); a.click(); } });
-  // the side list shows which section you're reading
-  { const links = [...host.querySelectorAll("[data-j]")], ids = links.map(a => a.dataset.j), mark = id => links.forEach(a => a.classList.toggle("on", a.dataset.j === id));
-    mark(ids[0]);
-    if (window.IntersectionObserver) { if (PLAN.io) PLAN.io.disconnect(); PLAN.io = new IntersectionObserver(es => { const v = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) mark(v.target.id); }, {rootMargin: "-140px 0px -65% 0px"}); ids.forEach(id => PLAN.io.observe($(id))); } }
+  // one section at a time: every card belongs to the section heading above it, and the list on the left picks which section shows
+  { const links = [...host.querySelectorAll("[data-j]")], ids = links.map(a => a.dataset.j); let cur = ids[0];
+    [...host.querySelector(".stack").children].forEach((el, i, all) => { if (el.classList.contains("sec")) cur = el.id; el.dataset.pane = i === all.length - 1 && el.querySelector("#rec_undo") ? "all" : cur; });
+    const show = id => { PLAN.pane = id; host.dataset.show = id; links.forEach(a => a.classList.toggle("on", a.dataset.j === id)); };
+    show(ids.includes(PLAN.pane) ? PLAN.pane : ids[0]);
+    links.forEach(a => { a.onclick = () => { show(a.dataset.j); const top = host.getBoundingClientRect().top + scrollY - 130; if (scrollY > top) window.scrollTo({top, behavior: "smooth"}); };
+      a.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); a.click(); } }; }); }
 
   // a nudge: the last two real deposits both differ from the plan, which usually means a raise or a deduction change
   $("nudges").innerHTML = P.nudges.map((n, i) => `<div class="idea"><b>${esc(n.source)}</b> has come in at <b>${money(n.actual)}</b> the last 2 paychecks (planned ${money(n.planned)}).<div class="acts"><button class="b pri" data-na="${i}">Update plan going forward</button><button class="lnk" data-nd="${i}">Not a change</button></div></div>`).join("");

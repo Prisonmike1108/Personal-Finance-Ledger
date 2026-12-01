@@ -473,3 +473,15 @@ body.tv .secnav{display:none}body.tv section.hasnav{display:block}
 .msel[open]>summary{border-bottom:1px solid var(--line)}
 .mselbox{padding:8px}.mselbox input[type=search]{width:100%;margin-bottom:6px}
 .msl{max-height:240px;overflow:auto}.msl .mg{font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin:8px 0 2px}.msl .tog{display:flex;gap:6px;padding:3px 0}
+
+/* Plan tab: one section at a time (the left list picks it); the rarely used cards fold away */
+#pl[data-show="p_inc"] .stack>[data-pane]:not([data-pane="p_inc"]):not([data-pane="all"]),
+#pl[data-show="p_bills"] .stack>[data-pane]:not([data-pane="p_bills"]):not([data-pane="all"]),
+#pl[data-show="p_extras"] .stack>[data-pane]:not([data-pane="p_extras"]):not([data-pane="all"]),
+#pl[data-show="p_rules"] .stack>[data-pane]:not([data-pane="p_rules"]):not([data-pane="all"]){display:none}
+#pl .stack>h3.sec{margin-top:4px}
+#pl details.tuck>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
+#pl details.tuck>summary::-webkit-details-marker{display:none}
+#pl details.tuck>summary::after{content:"⌄";font-size:1.1rem;transition:transform .15s}
+#pl details.tuck[open]>summary::after{transform:rotate(180deg)}
+#pl details.tuck[open]>summary{margin-bottom:10px}
