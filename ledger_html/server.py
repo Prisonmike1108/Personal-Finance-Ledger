@@ -1781,7 +1781,8 @@ return D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},40
     h = re.sub(r'<script src="(\w+)\.js"></script>', script, h)
     # the snapshot's data and its stand-in for the server go first, before any page script runs
     tv = ("""(()=>{const sel=document.getElementById("snaptv"),ov=()=>document.querySelector('#tabs [data-t=ov]');
-const set=v=>{document.body.classList.toggle("tv",!!v);document.body.style.zoom=v==="4k"?2:v?1.35:"";sel.value=v||"";if(v)ov().click();};
+let cur="";const zoom=()=>{const v=cur,want=v==="4k"?2:v?1.35:1;document.body.style.zoom=v?Math.max(1,Math.min(want,innerWidth/1250)):"";};  // never zoom so far that the page drops to its narrow layout (media queries ignore the zoom)
+const set=v=>{cur=v;document.body.classList.toggle("tv",!!v);zoom();sel.value=v||"";if(v)ov().click();};addEventListener("resize",zoom);
 sel.onchange=()=>set(sel.value);document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("tv"))set("");});})();""")
     h = h.replace("</body>", f"<script>{tv}</script></body>", 1)
     return h.replace("<body>", f'<body>\n<script>window.__SNAP={blob};window.__LOOK="{lookz}";{shim}</script>', 1)

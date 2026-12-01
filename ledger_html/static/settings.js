@@ -123,4 +123,4 @@ $("tabs").addEventListener("click", () => setTimeout(() => { const cur = ($("tab
 
 // TV mode: ?tv=1080 or ?tv=4k, a bigger, read-only view
 const tvq = new URLSearchParams(location.search).get("tv");
-if (tvq) { document.body.classList.add("tv"); document.body.style.zoom = tvq === "4k" ? 2 : 1.35; $("tabs").querySelector('[data-t=ov]').click(); }
+if (tvq) { document.body.classList.add("tv"); { const zoom = () => document.body.style.zoom = Math.max(1, Math.min(tvq === "4k" ? 2 : 1.35, innerWidth / 1250)); zoom(); addEventListener("resize", zoom); }  /* not so far that the page drops to its narrow layout (media queries ignore the zoom) */ $("tabs").querySelector('[data-t=ov]').click(); }
