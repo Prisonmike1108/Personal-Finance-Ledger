@@ -1561,7 +1561,7 @@ def snapshot_html(omit: set | None = None, period: str = "") -> str:
     if any(p_["start"] == period for p_ in m["periods"]):
         m["current"] = period  # open on the pay period that was selected when the file was saved (the What if tab uses it)
     cur = m["current"]
-    m.update(needs_setup=False, email_enabled=False, can_undo=False, data_dir="", import_prompt=False, test_mode=False, dev_reload=False)
+    m.update(needs_setup=False, name_asked=True, email_enabled=False, can_undo=False, data_dir="", import_prompt=False, test_mode=False, dev_reload=False)
     get: dict = {"/api/meta": m, "/api/theme": theme_payload(), "/api/transactions": [], "/api/forecast": forecast_state(c)}
     for p_ in m["periods"]:
         get[f"/api/overview?period={p_['start']}"] = overview(c, p_["start"])

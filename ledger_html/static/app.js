@@ -435,7 +435,9 @@ function nameDialog() {
 window.ledgerPause = on => { document.documentElement.classList.toggle("paused", !!on); document.querySelector("#bgfx>i>span")?.classList.toggle("paused", !!on); };
 document.addEventListener("visibilitychange", () => ledgerPause(document.hidden));
 
-Promise.all([api("/api/theme"), api("/api/meta")]).then(([t, m]) => {
+// start only once every script on the page has loaded: the server can answer before setup.js and settings.js are read
+const parsed = new Promise(r => document.readyState === "loading" ? addEventListener("DOMContentLoaded", () => r(), {once: true}) : r());
+Promise.all([api("/api/theme"), api("/api/meta"), parsed]).then(([t, m]) => {
   applyTheme(t); loadAnim(); S.meta = m;
   if (m.dev_reload) { let last = null; setInterval(() => document.hidden ? null : api("/api/devstamp").then(r => { if (last !== null && r.stamp !== last) location.reload(); last = r.stamp; }).catch(() => {}), 1500); }  // optional "dev_reload": true in settings.json: reload when a page file changes
   applyName(m.app_name);  // the name you gave your ledger (blank keeps the default)
