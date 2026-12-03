@@ -589,3 +589,4 @@ button.b,.seg,.tx select,input[type=text],input[type=number],input[type=date],in
 #pl .meter{height:6px;border-radius:99px;overflow:hidden}#pl .meter i{border-radius:99px}
 #pl .jump a{border-radius:10px;border-left:0}#pl .jump a.on{background:var(--glass);box-shadow:inset 0 0 0 1px var(--hair)}
 #em .chip2{border-radius:99px;background:color-mix(in srgb,var(--tx) 6%,transparent);border-color:var(--hair);padding-left:12px}
+#ov .daily .c i,#ov .daily .bl i{max-width:22px}  /* in the one-column layout the days are wide; keep the bars slim */

@@ -75,7 +75,7 @@ function renderOverview() {
   $("work").textContent = money(o.funds) + " to work with";
   { let at = 0; const R = 52, C = 2 * Math.PI * R;  // a ring: each part is an arc, in the same order as the list beside it
     const arcs = parts.map(p => { const len = p.amount / denom * C, el = `<circle r="${R}" cx="64" cy="64" fill="none" stroke="${p.c}" stroke-width="14" stroke-dasharray="${Math.max(len - 2, .5)} ${C}" stroke-dashoffset="${-at}"${p.name === "Bills to pay" ? ' opacity=".55"' : ""}><title>${p.name} ${money(p.amount)}</title></circle>`; at += len; return el; }).join("");
-    $("mbar").className = "ring";
+    $("mbar").className = "mbar ring";
     $("mbar").innerHTML = `<svg viewBox="0 0 128 128" role="img" aria-label="Where the money goes"><g transform="rotate(-90 64 64)">${arcs}</g><text x="64" y="62" text-anchor="middle" class="rv">${money(o.funds, 0)}</text><text x="64" y="78" text-anchor="middle" class="rs">to work with</text></svg>`; }
   $("work").textContent = "";
   $("mleg").className = "legend rows";
