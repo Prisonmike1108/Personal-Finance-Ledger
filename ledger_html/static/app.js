@@ -68,18 +68,22 @@ function renderOverview() {
   $("safe").textContent = money(o.safe); $("safe").style.color = o.safe >= 0 ? "var(--green)" : "var(--red)";
   $("held").textContent = money(o.held) + " of budgets held back"; $("held").style.display = o.held > .005 ? "" : "none";
   const today = new Date(o.today + "T00:00:00"), len = o.days || 14, dn = Math.min(Math.max(Math.floor((today - new Date(o.start + "T00:00:00")) / 864e5) + 1, 0), len);
-  $("dayn").textContent = `Day ${dn} of ${len}`; $("dayb").style.width = (dn / len * 100) + "%";
+  $("dayn").textContent = `Day ${dn} of ${len}`; $("dayb").parentElement.className = "ticks"; $("dayb").parentElement.innerHTML = `<i id="dayb" class="${0 < dn ? "on" : ""}"></i>` + Array.from({length: len - 1}, (_, i) => `<i class="${i + 1 < dn ? "on" : ""}"></i>`).join("");
   const col = {Scheduled: "var(--sched)", Budget: "var(--budget)", Extra: "var(--extra)"};
   const parts = o.parts.map(p => ({...p, c: col[p.kind]})).concat([{name: "Left", amount: Math.max(o.safe, 0), c: "color-mix(in srgb,var(--green) 55%,var(--bg))"}]).filter(p => p.amount > .004);
   const denom = Math.max(o.funds, parts.reduce((a, b) => a + b.amount, 0), .01);
   $("work").textContent = money(o.funds) + " to work with";
-  $("mbar").innerHTML = parts.map(p => { const bg = p.name === "Bills to pay" ? `repeating-linear-gradient(135deg,${p.c} 0 4px,transparent 4px 8px),color-mix(in srgb,${p.c} 22%,transparent)` : p.c;
-    return `<div title="${p.name} ${money(p.amount)}" style="flex:${p.amount / denom} 1 0;background:${bg}"></div>`; }).join("");
-  $("mleg").innerHTML = parts.map(p => `<span><i style="background:${p.name === "Bills to pay" ? p.c : p.c}"></i>${p.name} <b>${money(p.amount)}</b></span>`).join("");
+  { let at = 0; const R = 52, C = 2 * Math.PI * R;  // a ring: each part is an arc, in the same order as the list beside it
+    const arcs = parts.map(p => { const len = p.amount / denom * C, el = `<circle r="${R}" cx="64" cy="64" fill="none" stroke="${p.c}" stroke-width="14" stroke-dasharray="${Math.max(len - 2, .5)} ${C}" stroke-dashoffset="${-at}"${p.name === "Bills to pay" ? ' opacity=".55"' : ""}><title>${p.name} ${money(p.amount)}</title></circle>`; at += len; return el; }).join("");
+    $("mbar").className = "ring";
+    $("mbar").innerHTML = `<svg viewBox="0 0 128 128" role="img" aria-label="Where the money goes"><g transform="rotate(-90 64 64)">${arcs}</g><text x="64" y="62" text-anchor="middle" class="rv">${money(o.funds, 0)}</text><text x="64" y="78" text-anchor="middle" class="rs">to work with</text></svg>`; }
+  $("work").textContent = "";
+  $("mleg").className = "legend rows";
+  $("mleg").innerHTML = parts.map(p => `<span><i style="background:${p.c}${p.name === "Bills to pay" ? ";opacity:.55" : ""}"></i>${p.name} <b>${money(p.amount)}</b></span>`).join("");
   // each day is a stack: extras on top, budget categories under them (together the "everyday" height), and a thin bar underneath for bills paid that day
   const dsum = k => o.daily.reduce((a, d) => a + (d.future ? 0 : d[k]), 0);
   const top = Math.max(...o.daily.map(d => d.spent), .01), billTop = Math.max(...o.daily.map(d => d.sched), .01);
-  const seg = (amt, c) => amt > .004 ? `<i style="height:${Math.max(amt / top * 44, 3)}px;background:${c}"></i>` : "";
+  const seg = (amt, c) => amt > .004 ? `<i style="height:${Math.max(amt / top * 72, 4)}px;background:${c}"></i>` : "";
   $("daily").innerHTML = o.daily.map(d => { const none = d.future || d.spent <= .004;
     const tip = `${fmtD(d.date)}: ${money(d.extra)} extra, ${money(d.budget)} budget` + (d.sched > .004 ? `, ${money(d.sched)} bills paid` : "");
     return `<div title="${tip}"><div class="c${d.today ? " now" : ""}">${none ? `<i style="height:3px;background:var(--mu);opacity:.25"></i>` : seg(d.extra, "var(--extra)") + seg(d.budget, "var(--budget)")}</div>`
@@ -90,11 +94,14 @@ function renderOverview() {
   $("daily").setAttribute("aria-label", `Spending by day this pay period: ${money(dsum("extra"))} extras, ${money(dsum("budget"))} budgets, ${money(dsum("sched"))} bills paid`);
   const t = o.tally; $("tally").textContent = `${t.paid} of ${t.total} paid · ${money(t.still)} still to go` + (t.overdue ? ` · ${t.overdue} overdue` : "");
   $("chips").innerHTML = o.chips.map(c => { const s = stat(c.state), w = c.state === "paid" ? "Paid" : c.status;
-    return `<div class="chip" style="background:color-mix(in srgb,${s.bg} 70%,var(--card));color:${s.fg}"><b>${new Date(c.date + "T00:00:00").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric"})}</b><br>${esc(c.item)}<br><b>${money(c.amount)}</b><br><small>${esc(w)}</small></div>`; }).join("");
+    return `<div class="chip" style="--st:${s.fg}"><small>${new Date(c.date + "T00:00:00").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric"})}</small><span class="cn">${esc(c.item)}</span><b>${money(c.amount)}</b><em>${esc(w)}</em></div>`; }).join("");
   const k = o.kpis;
   const helps = {Income: "Planned and extra income this pay period.", "Planned expenses": "This paycheck's scheduled bills and budgets.", "Extra expenses": "Spending this paycheck that wasn't planned, after taking off what was paid back.", "Left this period": "Rollover + income − expenses. Unspent budgets count as free cash, so this is higher than Safe to spend at the top, which holds them back."};
-  $("kpis").innerHTML = [["Income", k.income, "var(--k1)"], ["Planned expenses", k.planned, "var(--k2)"], ["Extra expenses", k.extra - k.back, "var(--k4)"], ["Left this period", k.left, "var(--k3)"]]
-    .map(([n, v, c]) => `<div class="kpi" style="--c:${c}"><span class="kl"><i></i>${n} <u title="${esc(helps[n])}">ⓘ</u></span><b>${money(v)}</b></div>`).join("");
+  const pk = o.prev_kpis, vs = (v, was, upGood) => { if (was == null) return "";
+    const d = v - was; if (Math.abs(d) < .005) return `<small>Same as last paycheck</small>`;
+    return `<small><span class="${(d > 0) === upGood ? "good" : "bad"}">${d > 0 ? "▲" : "▼"} ${money(Math.abs(d))}</span> vs last paycheck</small>`; };
+  $("kpis").innerHTML = [["Income", k.income, "var(--k1)", pk?.income, true], ["Planned expenses", k.planned, "var(--k2)", pk?.planned, false], ["Extra expenses", k.extra - k.back, "var(--k4)", pk ? pk.extra - pk.back : null, false], ["Left this period", k.left, "var(--k3)", pk?.left, true]]
+    .map(([n, v, c, was, g]) => `<div class="kpi" style="--c:${c}"><span class="kl"><i></i>${n} <u title="${esc(helps[n])}">ⓘ</u></span><b>${money(v)}</b>${vs(v, was, g)}</div>`).join("");
   const fq = ($("tf_q").value || "").trim().toLowerCase(), ft = $("tf_t").value, fs = $("tf_s").value;
   const grp = l => l.type === "Budget" || l.type === "Limit" ? "budget" : l.state === "paid" ? "paid" : l.state === "overdue" ? "overdue" : l.state === "soon" ? "soon" : "upcoming";
   const shown = o.lines.filter(l => (!fq || l.item.toLowerCase().includes(fq)) && (!ft || l.type === ft) && (!fs || grp(l) === fs));
@@ -105,7 +112,7 @@ function renderOverview() {
     const word = budget ? (l.state === "over" ? (isLimit ? "Over limit" : "Over budget") : l.state === "warn" ? (isLimit ? "Close to limit" : "Close to budget") : (isLimit ? "Under limit" : "On track")) : l.status;
     return `<tr>${isLimit ? "" : `<td>${l.due_day == null ? "—" : Math.round(l.due_day)}</td>`}<td>${esc(l.item)}</td>${isLimit ? "" : `<td>${l.type}</td>`}<td>${money(l.planned)}</td><td>${l.actual == null ? "—" : money(l.actual)}</td>`
       + `<td>${l.used == null ? "" : `<span class="meter"><i style="width:${Math.min(l.used, 100)}%"></i></span>${l.used.toFixed(0)}%`}</td>`
-      + `<td class="stc" style="background:${l.state === "ok" || l.state === "warn" && budget ? "transparent" : s.bg};color:${s.fg}">${esc(word)}</td><td>${l.vs_last == null || Math.abs(l.vs_last) < .005 ? "—" : (l.vs_last > 0 ? "▲ " : "▼ ") + money(Math.abs(l.vs_last))}</td></tr>`; };
+      + `<td class="stc"><span class="stp" style="--st:${s.fg}">${esc(word)}</span></td><td>${l.vs_last == null || Math.abs(l.vs_last) < .005 ? "—" : (l.vs_last > 0 ? "▲ " : "▼ ") + money(Math.abs(l.vs_last))}</td></tr>`; };
   $("btab").innerHTML = `<tr><th>Due</th><th>Item</th><th>Type</th><th>Planned</th><th>Actual</th><th>Used</th><th>Status</th><th>vs Last</th></tr>`
     + bills.map(l => row(l, false)).join("") + (shown.length ? "" : `<tr><td colspan="8" class="mu" style="text-align:left">Nothing matches the filter.</td></tr>`);
   $("btab").style.display = bills.length || !lims.length ? "" : "none";  // only limits match: show just their section
@@ -115,7 +122,7 @@ function renderOverview() {
   $("inctab").innerHTML = `<tr><th>Source</th><th>Type</th><th>Planned</th><th>Actual</th><th>Status</th><th>vs Plan</th><th>vs Last</th></tr>`
     + (o.income_lines.length ? o.income_lines.map(l => { const s = stat(l.state);
       return `<tr><td>${esc(l.item)}</td><td>${l.type}${l.note ? ` <span class="mu">· ${esc(l.note)}</span>` : ""}</td><td>${l.planned == null ? "—" : money(l.planned)}</td><td>${l.actual == null ? "—" : money(l.actual)}</td>`
-        + `<td class="stc" style="background:${l.state === "neutral" ? "transparent" : s.bg};color:${s.fg}">${esc(l.status)}</td><td>${arrow(l.vs_plan)}</td><td>${arrow(l.vs_last)}</td></tr>`; }).join("")
+        + `<td class="stc"><span class="stp" style="--st:${s.fg}">${esc(l.status)}</span></td><td>${arrow(l.vs_plan)}</td><td>${arrow(l.vs_last)}</td></tr>`; }).join("")
       : `<tr><td colspan="7" class="mu" style="text-align:left">No income in this pay period yet.</td></tr>`);
   const opts = [...new Set(o.marks_options)];
   $("marks").innerHTML = opts.length ? opts.map(n => `<label><input type="checkbox" data-n="${esc(n)}" ${o.lines.find(l => l.item === n && l.paid_other) ? "checked" : ""}> ${esc(n)}</label>`).join("") : `<span class="mu">Nothing unpaid.</span>`;
@@ -145,11 +152,8 @@ function renderWent(o, col) {
   $("w_title").textContent = mode === "plan" ? "Where the plan goes" : "Where the money went";
   if (mode === "spent") {
     const rows = o.went.slice(0, 15); if (!rows.length) { $("went").innerHTML = `<span class="mu">No spending yet.</span>`; return; }
-    const step = niceStep(Math.max(...rows.map(r => r.actual))), top = Math.ceil(Math.max(...rows.map(r => r.actual)) / step) * step || step;
-    // the bars fill the card's height (it stretches to the bottom of the cards beside it), with rows no thinner than 22px
-    const W = Math.max($("went").clientWidth, 360), L = 150, R = 130, H = Math.max($("went").clientHeight, rows.length * 22 + 34), rh = (H - 34) / rows.length, bh = Math.min(rh - 8, 30), x = v => L + v / top * (W - L - R), fs = 12;
-    let g = ""; for (let v = 0; v <= top + 1e-6; v += step) g += `<line x1="${x(v)}" x2="${x(v)}" y1="0" y2="${rows.length * rh}" stroke="var(--line)" opacity=".6"/><text x="${x(v)}" y="${rows.length * rh + 18}" fill="var(--mu)" font-size="11" text-anchor="middle">${v.toLocaleString()}</text>`;
-    $("went").innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}${rows.map((r, i) => `<text x="${L - 8}" y="${i * rh + rh / 2 + fs / 3}" fill="var(--tx)" font-size="${fs}" text-anchor="end">${esc(r.category)}</text><rect x="${L}" y="${i * rh + (rh - bh) / 2}" width="${Math.max(x(r.actual) - L, 1)}" height="${bh}" fill="${col[r.type]}"><title>${esc(r.category)} · ${r.type}: ${money(r.actual)}</title></rect><text x="${x(r.actual) + 6}" y="${i * rh + rh / 2 + fs / 3}" fill="var(--tx)" font-size="${fs - .5}">${money(r.actual)}${r.budget ? " of " + money(r.budget) : ""}</text>`).join("")}</svg>`;
+    const top = Math.max(...rows.map(r => r.actual)) || 1;
+    $("went").innerHTML = `<div class="wl">${rows.map(r => `<div class="wr" title="${esc(r.category)} · ${r.type}: ${money(r.actual)}${r.budget ? ` of ${money(r.budget)}` : ""}"><span class="wn">${esc(r.category)}</span><span class="wv">${money(r.actual)}${r.budget ? ` <em>of ${money(r.budget)}</em>` : ""}</span><span class="wt"><i style="width:${Math.max(r.actual / top * 100, 1)}%;background:${col[r.type]}"></i></span></div>`).join("")}</div>`;
     return;
   }
   // the plan: inner ring = Scheduled / Budget / Extra, outer ring = each expense (tiny ones combined into Other)
@@ -203,7 +207,7 @@ function renderTx() {
   $("pendtxt").textContent = `Pending (${scoped.filter(t => t.pending).length})`;
   const nUncAll = S.tx.filter(t => !t.category).length; $("autocat").classList.toggle("hide", !nUncAll); $("autocat").textContent = `Auto-categorize ${nUncAll}`;
   const inn = rows.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0), out = -rows.filter(t => t.amount < 0).reduce((a, t) => a + t.amount, 0);
-  $("sum").innerHTML = `<b>${rows.length.toLocaleString()}</b> transactions · in <b class="pos">${money(inn)}</b> · out <b>${money(out)}</b>`;
+  $("sum").innerHTML = `<span class="tstat"><small>Transactions</small><b>${rows.length.toLocaleString()}</b></span><span class="tstat"><small>Money in</small><b class="pos">${money(inn)}</b></span><span class="tstat"><small>Money out</small><b>${money(out)}</b></span><span class="tstat"><small>Net</small><b class="${inn - out >= 0 ? "pos" : "neg"}">${money(inn - out)}</b></span>`;
   const ids = new Set(S.tx.map(t => t.id)); S.sel.forEach(i => { if (!ids.has(i)) S.sel.delete(i); });
   const shown = rows.slice(0, 600);
   const sh = (k, label, cls) => `<th class="${cls} srt" data-sk="${k}" tabindex="0" title="Click to sort"${S.txSort.k === k ? ` aria-sort="${S.txSort.dir === 1 ? "ascending" : "descending"}"` : ""}>${label}</th>`;
@@ -214,7 +218,7 @@ function renderTx() {
       + `<td class="l txd">${esc(txDate(t.date))}</td>`
       + `<td class="l desc txt" title="${esc(t.description)}">${t.ot_match ? `<div class="otflag">This looks like your <b>${esc(t.ot_match)}</b> expense${t.category ? ` (now filed under ${esc(t.category)})` : ""}. Categorize it as ${esc(t.ot_match)}? <button class="b pri" data-otyes="${t.id}" data-n="${esc(t.ot_match)}">Yes, categorize</button> <button class="b" data-otno="${t.id}" data-n="${esc(t.ot_match)}">Not it</button></div>` : ""}${t.reversed ? `<span class="pendtag" title="This money went out and came back as exactly the same amount (a refund or a reversal), so the two cancel and are left out of your totals.">Cancels out</span> ` : ""}${t.pending ? `<span class="pendtag" title="Pending hold: the bank gave it no posting date yet. It already counts against your balance and Safe to spend, and is replaced when the real charge posts.">Pending</span> ` : ""}${esc(t.description)}</td>`
       + `<td class="num txa ${t.amount > 0 ? "pos" : ""}">${money(t.amount)}</td><td class="l"><select data-cat="${t.id}"><option value=""></option><option value="${NEWCAT}">+ New category…</option>${catOpts(t.category)}</select></td>`
-      + `<td class="l"><span class="typ" style="background:color-mix(in srgb,var(${v}) 22%,transparent);color:color-mix(in srgb,var(${v}) 70%,var(--tx))">${t.type}${t.moved ? " → savings" : ""}</span></td></tr>`; });
+      + `<td class="l"><span class="typ" style="--st:color-mix(in srgb,var(${v}) 70%,var(--tx))">${t.type}${t.moved ? " → savings" : ""}</span></td></tr>`; });
   if (rows.length > shown.length) h += `<tr><td colspan="6" class="l mu">Showing the newest ${shown.length} of ${rows.length}. Narrow the filters to see the rest.</td></tr>`;
   $("ttab").innerHTML = h + (rows.length ? "" : `<tr><td colspan="6" class="l mu">No transactions match.</td></tr>`);
   $("ttab").querySelectorAll("input[data-id]").forEach(c => c.onchange = () => { c.checked ? S.sel.add(c.dataset.id) : S.sel.delete(c.dataset.id); c.closest("tr").classList.toggle("sel", c.checked); selBar(); });
@@ -366,7 +370,6 @@ $("tabs").onclick = e => { const b = e.target.closest("button[data-t]"); if (!b 
   if (b.dataset.t === "fc" && typeof loadForecast === "function") loadForecast();
   if (b.dataset.t === "em" && typeof loadEmail === "function" && !EM.loaded) loadEmail(); };
 $("period").onchange = () => { loadOverview(); renderTx(); };
-{ let wt; new ResizeObserver(() => { clearTimeout(wt); wt = setTimeout(() => { if (S.ov && !$("ov").classList.contains("hide")) renderOverview(); }, 120); }).observe($("went")); }  // redraw the chart when its card changes size
 $("wseg").onclick = e => { const b = e.target.closest("button"); if (b) { S.wmode = b.dataset.w; renderOverview(); } };
 $("tf_btn").onclick = () => $("tf_pop").classList.toggle("hide");
 ["tf_q", "tf_t", "tf_s"].forEach(id => $(id).oninput = $(id).onchange = renderOverview);
@@ -447,3 +450,6 @@ Promise.all([api("/api/theme"), api("/api/meta")]).then(([t, m]) => {
     return loadOverview();
   });
 }).catch(fail);
+
+// the top cards are see-through: give their strip a solid backing only while it is pinned over scrolling content
+addEventListener("scroll", () => { const k = $("kpis"); k.classList.toggle("stuck", scrollY > 0 && k.getBoundingClientRect().top <= parseFloat(getComputedStyle(k).top) + 1); }, {passive: true});

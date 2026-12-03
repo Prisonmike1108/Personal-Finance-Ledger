@@ -181,9 +181,12 @@ def anim_state(s: dict | None = None) -> dict:
 
 ANIM_BASE_CSS = ("#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}"
                  "#bgfx>i{display:none;position:absolute;left:0;top:0;will-change:transform;backface-visibility:hidden;background-repeat:repeat}")
-ANIM_ENTER_CSS = ("@keyframes fade-in-up{from{opacity:0;transform:translateY(16px)}}"
-                  ".card:not(.soon),.kpi,.hero{animation:fade-in-up 400ms cubic-bezier(.22,1,.36,1) backwards}")
-ANIM_REDUCED_CSS = "@media(prefers-reduced-motion:reduce){#bgfx>i,#bgfx svg *,.card,.kpi,.hero{animation:none!important}}"
+# cards glide up into place one after another: a long, soft ease-out, each a beat behind the one before it
+ANIM_ENTER_CSS = ("@keyframes fade-in-up{from{opacity:0;transform:translate3d(0,18px,0) scale(.992)}to{opacity:1;transform:none}}"
+                  ".card:not(.soon),.kpi,.hero,#an .kp{animation:fade-in-up 760ms cubic-bezier(.16,1,.3,1) backwards}"
+                  + "".join(f":is(.card:not(.soon),.kpi,#an .kp):nth-child({n}){{animation-delay:{(n - 1) * 70}ms}}" for n in range(2, 7))
+                  + ".card:not(.soon):nth-child(n+7){animation-delay:420ms}")
+ANIM_REDUCED_CSS = "@media(prefers-reduced-motion:reduce){#bgfx>i,#bgfx svg *,.card,.kpi,.hero,#an .kp{animation:none!important}}"
 
 
 def anim_css_html() -> str:
@@ -329,7 +332,7 @@ def income_lines(c: Ctx, period: str) -> list:
     return out
 
 
-def overview(c: Ctx, period: str) -> dict:
+def overview(c: Ctx, period: str, compare: bool = True) -> dict:
     today = date.today()
     p_start = date.fromisoformat(period)
     row_of = lambda df, p_: df[df.period_start == p_].iloc[0]
@@ -447,7 +450,11 @@ def overview(c: Ctx, period: str) -> dict:
                           used=pct, vs_last=None, paid_other=False))
     twins, ideas = twin_and_ideas(c, xt, cur, bl, n_x)
     left_help = "Rollover + income - bills - full budgets - extras."
+    # the paycheck before this one, for the "vs last" line under the top cards
+    before = max((s_ for s_ in c.starts if s_ < period), default=None) if compare else None
+    prev_kpis = overview(c, before, compare=False)["kpis"] if before else None
     return dict(
+        prev_kpis=prev_kpis,
         period=period, label=fd.label(period), start=period, end=fd.period_end(p_start).isoformat(), days=fd.period_days(period), mode=fd.period_mode(p_start),
         today=today.isoformat(), next_pc=next_pc, safe=float(r.available), held=unspent_b, funds=funds, parts=parts, daily=daily,
         chips=chips, tally=dict(paid=len(paid_idx), total=len(bills), still=float(sched.loc[todo_idx, "amount"].sum()),

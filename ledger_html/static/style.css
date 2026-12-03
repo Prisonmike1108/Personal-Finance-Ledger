@@ -481,3 +481,111 @@ html.paused *,html.paused *::before,html.paused *::after,html.paused body::befor
 /* Overview: the next paycheck's amount, under Safe to spend */
 .nextpc:not(:empty){display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:.9rem;color:var(--mu)}
 .nextpc b{font-size:1.25rem;color:var(--tx)}.nextpc b.neg{color:var(--red)}
+
+/* ---------- Overview, clean and flat: solid cards, hairline borders, more room, quieter labels. Same layout, theme colors. ---------- */
+#ov{--hair:color-mix(in srgb,var(--tx) 10%,transparent)}
+#ov .card:not(.soon),#ov .ovside .hero,#ov .card:not(.hero):not(.soon),#ov .kpi{background:var(--card);border:1px solid var(--hair);border-left:1px solid var(--hair);border-radius:18px;box-shadow:none}
+#ov .card:not(.hero):not(.soon){padding:22px 24px}
+#ov .ovside .hero{padding:26px 24px}
+#ov .kpis{gap:14px;padding:8px 0;margin-bottom:18px;background:var(--bg);backdrop-filter:none}
+#ov .kpi{padding:18px 22px}
+#ov .kpi .kl,#ov .lab,#ov .card:not(.hero):not(.soon)>h2.lab{text-transform:none;letter-spacing:0;font-size:.95rem;font-weight:600;color:var(--mu)}
+#ov .card:not(.hero):not(.soon)>h2.lab{color:var(--tx);font-size:1.05rem;margin-bottom:14px}
+#ov .kpi b{color:var(--tx);font-size:2.05rem;font-weight:650;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
+#ov .ovside .hero .big{font-size:3.6rem;font-weight:700;letter-spacing:-.035em;line-height:1.05;margin:6px 0 10px}
+#ov .row.sec .lab{color:var(--tx);font-size:1.05rem}
+#ov .chip{border-radius:12px!important;padding:9px 12px!important}
+#ov .chips{gap:8px!important}
+/* tables: rows divided by a hairline, no boxes around every cell */
+#ov table.grid{border:0;border-radius:0}
+#ov table.grid th{background:transparent;border:0;border-bottom:1px solid var(--hair);color:var(--mu);font-weight:600}
+#ov table.grid td{border:0;border-bottom:1px solid var(--hair);padding:11px 12px}
+#ov table.grid tr:last-child td{border-bottom:0}
+#ov table.grid tr:not(:first-child):hover td:not(.stc){background:color-mix(in srgb,var(--tx) 4%,transparent)}
+#ov .track,#ov .mbar{height:8px;border-radius:99px}
+#ov button.b,#ov .seg{border-radius:10px;border-color:var(--hair)}
+#ov .lsub{font-size:1rem;margin-top:20px}
+
+/* ---------- Overview, glass: see-through cards that blur the background, with a light top edge ---------- */
+#ov{--glass:color-mix(in srgb,var(--card) 56%,transparent);--edge:color-mix(in srgb,#fff 16%,transparent)}
+:root[data-mode=light] #ov{--glass:color-mix(in srgb,var(--card) 62%,transparent);--edge:color-mix(in srgb,#fff 75%,transparent)}
+#ov .card:not(.soon),#ov .ovside .hero,#ov .card:not(.hero):not(.soon),#ov .kpi{background:linear-gradient(160deg,color-mix(in srgb,#fff 7%,transparent),transparent 45%),var(--glass);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid var(--hair);border-top-color:var(--edge);box-shadow:0 10px 30px -18px rgba(0,0,0,.55)}
+#ov .kpis{background:transparent}
+@media(prefers-reduced-transparency:reduce){#ov .card:not(.soon),#ov .ovside .hero,#ov .card:not(.hero):not(.soon),#ov .kpi{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}}
+#ov .kpis.stuck{background:var(--bg)}  /* once pinned, nothing scrolls through behind the glass */
+
+/* ---------- The same clean glass on every other tab, the header and the settings panel ---------- */
+:root{--hair:color-mix(in srgb,var(--tx) 10%,transparent);--glass:color-mix(in srgb,var(--card) 56%,transparent);--edge:color-mix(in srgb,#fff 16%,transparent)}
+:root[data-mode=light]{--glass:color-mix(in srgb,var(--card) 62%,transparent);--edge:color-mix(in srgb,#fff 75%,transparent)}
+:is(#fc,#tx,#an,#pl,#em) .card:not(.soon){background:linear-gradient(160deg,color-mix(in srgb,#fff 7%,transparent),transparent 45%),var(--glass);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid var(--hair);border-left:1px solid var(--hair);border-top-color:var(--edge);border-radius:18px;box-shadow:0 10px 30px -18px rgba(0,0,0,.55);padding:22px 24px}
+#an .anlist.card{padding:14px 10px}
+/* a card with an open menu sits above its neighbours (the blur would otherwise trap the menu underneath them) */
+.card:has(details[open]),.card:has(.pop:not(.hide)){position:relative;z-index:15}
+:is(#fc,#tx,#an,#pl,#em) .lab,:is(#fc,#tx,#an,#pl,#em) .card>h2.lab,#an .stl,#fc .whatif .lab{text-transform:none;letter-spacing:0;font-size:.95rem;font-weight:600;color:var(--mu)}
+:is(#fc,#tx,#an,#pl,#em) .card>h2.lab,:is(#pl) details.tuck>summary.lab{color:var(--tx);font-size:1.05rem;margin-bottom:14px}
+#pl details.tuck:not([open])>summary.lab{margin-bottom:0}
+/* tables: rows divided by a hairline */
+:is(#fc,#tx,#an,#pl,#em) table.grid,#ttab{border:0;border-radius:0}
+:is(#fc,#tx,#an,#pl,#em) table.grid th,#ttab th{border-width:0 0 1px;border-style:solid;border-color:var(--hair);color:var(--mu);font-weight:600;text-transform:none;letter-spacing:0}
+:is(#fc,#tx,#an,#pl,#em) table.grid td,#ttab td{border-width:0 0 1px;border-style:solid;border-color:var(--hair)}
+:is(#fc,#tx,#an,#pl,#em) table.grid tr:last-child td,#ttab tr:last-child td{border-bottom:0}
+:is(#fc,#tx,#an,#pl,#em) table.grid th{background:transparent}
+/* inner tiles, controls and the what-if box */
+#an .st,#fc .whatif{background:color-mix(in srgb,var(--tx) 4%,transparent);border:1px solid var(--hair);border-radius:14px}
+button.b,.seg,.tx select,input[type=text],input[type=number],input[type=date],input[type=search],select{border-radius:10px}
+/* header and slide-out panel */
+.banner{background:linear-gradient(160deg,color-mix(in srgb,#fff 7%,transparent),transparent 45%),color-mix(in srgb,var(--card) 74%,transparent);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid var(--hair);border-top-color:var(--edge);border-radius:18px}
+#panel{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%)}
+@media(prefers-reduced-transparency:reduce){:is(#fc,#tx,#an,#pl,#em) .card:not(.soon),.banner,#panel{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}}
+#an .kp{background:linear-gradient(160deg,color-mix(in srgb,#fff 7%,transparent),transparent 45%),var(--glass);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);border:1px solid var(--hair);border-top-color:var(--edge);border-radius:18px;padding:16px 20px}
+#an .kpl,#an .anctl .ft,#an .antbl th{text-transform:none;letter-spacing:0;font-size:.9rem;font-weight:600}
+
+/* ---------- Overview details: ring, day ticks, rounded charts, dot pills, change under the top cards ---------- */
+#ov .kpi small{display:block;margin-top:4px;font-size:.82rem;color:var(--mu)}#ov .kpi small .good{color:var(--green);font-weight:600}#ov .kpi small .bad{color:var(--red);font-weight:600}
+#ov .ticks{display:flex;gap:3px;margin-top:8px}#ov .ticks i{flex:1;height:8px;border-radius:99px;background:color-mix(in srgb,var(--tx) 10%,transparent)}#ov .ticks i.on{background:var(--ac)}
+#ov .mbar.ring{display:block;height:auto;overflow:visible;border-radius:0;margin:10px auto 6px;width:180px}#ov .ring svg{display:block;width:100%}
+#ov .ring .rv{fill:var(--tx);font-size:17px;font-weight:700}#ov .ring .rs{fill:var(--mu);font-size:9px}#ov .ring>svg circle{transition:stroke-width .15s}#ov .ring>svg circle:hover{stroke-width:18}
+#ov .legend.rows{display:block}#ov .legend.rows span{display:flex;align-items:center;gap:8px;margin:0;padding:7px 0;border-bottom:1px solid var(--hair);font-size:.88rem}#ov .legend.rows span:last-child{border-bottom:0}
+#ov .legend.rows i{width:9px;height:9px;border-radius:99px}#ov .legend.rows b{margin-left:auto;font-variant-numeric:tabular-nums}
+#ov .daily{gap:6px;margin-top:8px}#ov .daily .c{height:74px}#ov .daily .c i{width:60%;margin:0 auto}#ov .daily .c i:first-child{border-radius:99px 99px 0 0}#ov .daily .c i:last-child{border-radius:0 0 99px 99px}#ov .daily .c i:only-child{border-radius:99px}
+#ov .daily>div{border-radius:8px;padding:2px 0}#ov .daily>div:hover{background:color-mix(in srgb,var(--tx) 7%,transparent)}#ov .daily .c.now{box-shadow:none}#ov .daily .bl i{width:60%;margin:0 auto}
+#ov .daily span.t{display:inline-block;min-width:18px;border-radius:99px;background:var(--ac);color:var(--on)}
+#ov .chip{display:flex;flex-direction:column;gap:1px;background:var(--glass);border:1px solid var(--hair);border-top-color:var(--edge);color:var(--tx);border-radius:14px!important;min-width:104px!important}
+#ov .chip small{color:var(--mu);opacity:1}#ov .chip .cn{font-weight:500}#ov .chip b{font-size:1rem;font-variant-numeric:tabular-nums}
+#ov .chip em,#ov .stp{font-style:normal;display:inline-flex;align-items:center;gap:6px;color:var(--st);font-weight:600}
+#ov .chip em::before,#ov .stp::before{content:"";width:7px;height:7px;border-radius:99px;background:currentColor;flex:none}
+#ov .stp{padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--st) 13%,transparent);font-size:.82rem;white-space:nowrap}
+#ov table.grid .meter{height:6px;border-radius:99px;overflow:hidden}#ov table.grid .meter i{border-radius:99px}
+#ov .ovside #went{min-height:0}#ov .wl{display:flex;flex-direction:column;gap:2px}
+#ov .wr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:7px 8px;margin:0 -8px;border-radius:10px;font-size:.88rem}#ov .wr:hover{background:color-mix(in srgb,var(--tx) 6%,transparent)}
+#ov .wn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ov .wv{font-weight:600;font-variant-numeric:tabular-nums}#ov .wv em{font-style:normal;font-weight:400;color:var(--mu)}
+#ov .wt{grid-column:1/-1;height:6px;border-radius:99px;background:color-mix(in srgb,var(--tx) 8%,transparent);overflow:hidden}#ov .wt i{display:block;height:100%;border-radius:99px}
+
+/* ---------- The same second pass on the other tabs: stat tiles, dot pills, slim rounded bars, soft fields ---------- */
+#tx .sum{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 14px}
+#tx .tstat{display:flex;flex-direction:column;gap:2px;min-width:150px;padding:10px 16px;border:1px solid var(--hair);border-top-color:var(--edge);border-radius:14px;background:color-mix(in srgb,var(--tx) 4%,transparent)}
+#tx .tstat small{color:var(--mu);font-size:.82rem}#tx .tstat b{font-size:1.35rem;font-variant-numeric:tabular-nums}#tx .tstat b.pos{color:var(--green)}#tx .tstat b.neg{color:var(--red)}
+#ttab .typ{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;color:var(--st);background:color-mix(in srgb,var(--st) 12%,transparent);font-weight:600;white-space:nowrap}
+#ttab .typ::before{content:"";width:7px;height:7px;border-radius:99px;background:currentColor}
+#ttab select{background:transparent;border-color:var(--hair);border-radius:99px;padding-left:10px}
+/* forecast: a slim line under each figure instead of a block behind it */
+#fc #f_tab td.bar,#fc #f_tab td.bar.pos,#fc #f_tab td.bar.neg,#fc #f_tab td.bar.low{background-size:100% 4px;background-position:left bottom 4px}
+#fc #f_tab td.bar{background-image:linear-gradient(90deg,color-mix(in srgb,var(--ac) 80%,transparent) var(--w,0%),color-mix(in srgb,var(--tx) 7%,transparent) var(--w,0%))}
+#fc #f_tab td.bar.pos{background-image:linear-gradient(90deg,var(--green) var(--w,0%),color-mix(in srgb,var(--tx) 7%,transparent) var(--w,0%))}
+#fc #f_tab td.bar.neg{background-image:linear-gradient(90deg,var(--red) var(--w,0%),color-mix(in srgb,var(--tx) 7%,transparent) var(--w,0%))}
+#fc #f_tab td.bar.low{background-image:linear-gradient(90deg,var(--amber) var(--w,0%),color-mix(in srgb,var(--tx) 7%,transparent) var(--w,0%))}
+#fc .bigs{font-size:2.2rem;font-weight:700;letter-spacing:-.025em}#fc .st2{border-color:var(--hair);padding:6px 0}
+/* analysis */
+#an .mvb{height:6px;border-radius:99px;background:color-mix(in srgb,var(--tx) 8%,transparent)}#an .mvb i{border-radius:99px}
+#an button.mv{border-radius:10px}#an button.mv:hover{background:color-mix(in srgb,var(--tx) 6%,transparent)}
+#an .kpv{font-size:2.05rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#an #an_list button{border-radius:12px}
+/* plan and email: quieter fields until you use them */
+:is(#pl,#em) input:not([type=checkbox]):not([type=range]),:is(#pl,#em) select,:is(#pl,#em) textarea{background:color-mix(in srgb,var(--tx) 4%,transparent);border:1px solid var(--hair);border-radius:10px}
+:is(#pl,#em) input:focus,:is(#pl,#em) select:focus,:is(#pl,#em) textarea:focus{border-color:var(--ac)}
+#pl select option,#em select option,#ttab select option{background:var(--card);color:var(--tx)}
+#pl .meter{height:6px;border-radius:99px;overflow:hidden}#pl .meter i{border-radius:99px}
+#pl .jump a{border-radius:10px;border-left:0}#pl .jump a.on{background:var(--glass);box-shadow:inset 0 0 0 1px var(--hair)}
+#em .chip2{border-radius:99px;background:color-mix(in srgb,var(--tx) 6%,transparent);border-color:var(--hair);padding-left:12px}
