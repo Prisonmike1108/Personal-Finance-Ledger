@@ -78,6 +78,13 @@ def open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
+def _try(f) -> None:
+    try:
+        f()
+    except Exception:
+        pass
+
+
 def tray_image():
     from PIL import Image
     for name in ("icon.png", "assets/icon.png"):
@@ -100,11 +107,6 @@ def main() -> int:
 
     srv = server.ThreadingHTTPServer(("127.0.0.1", port), server.Handler)  # this PC only
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
-        if server.lan_cfg().get("enabled"):  # phone access was left on
-            server.lan_start()
-    except Exception as e:
-        print(f"Phone access could not start: {e}")
     url = f"http://127.0.0.1:{port}"
     print(f"{APP_NAME} at {url}   data: {DATA}", flush=True)
     if no_window:
@@ -128,20 +130,31 @@ def main() -> int:
             pass
         window.destroy()
 
+    def pause(on: bool) -> None:
+        """Stop (or restart) the page's animations. Off the GUI thread, so it never waits on the window it's called from."""
+        js = f"window.ledgerPause && window.ledgerPause({'true' if on else 'false'})"
+        threading.Thread(target=lambda: _try(lambda: window.evaluate_js(js)), daemon=True).start()
+
     def show(*_a) -> None:
         window.show()
         try:
             window.restore()
         except Exception:
             pass
+        pause(False)
 
     def on_closing():
         if state["quit"] or not state["tray"]:
             return True  # no tray icon to come back from: closing the window quits
         window.hide()
+        pause(True)  # hidden in the tray: nothing should keep redrawing
         return False
 
     window.events.closing += on_closing
+    for name, on in (("minimized", True), ("restored", False), ("shown", False)):
+        ev = getattr(window.events, name, None)
+        if ev is not None:
+            ev += (lambda *_a, on=on: pause(on))
 
     icon = None
     try:

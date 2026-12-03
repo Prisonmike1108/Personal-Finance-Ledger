@@ -7,20 +7,14 @@ changed it saves a timestamped copy in finance_data/backups, and "Undo" puts the
 
 Environment: FINANCE_DATA_DIR points it at another data folder (for example finance_data_test).
 """
-import hashlib
-import hmac
-import ipaddress
 import json
 import math
 import re
-import secrets
 import shutil
-import socket
 import sys
 import time
 import webbrowser
 from datetime import date, datetime, timedelta
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -172,8 +166,8 @@ def set_data_dir(test: bool) -> None:
     JOURNAL.clear()
 
 
-def anim_state() -> dict:
-    s = real_settings()
+def anim_state(s: dict | None = None) -> dict:
+    s = s if s is not None else real_settings()
     style = s.get("anim_style") if s.get("anim_style") in fd.ANIM_STYLES else "Prismatic"
     f = fd.ANIM_STYLES[style]
     on = bool(s.get("animations", True))
@@ -181,6 +175,13 @@ def anim_state() -> dict:
     if bg not in fd.ANIM_BGS and bg != "Columns":
         bg = "None"  # a choice that no longer exists (the old Weather: Auto)
     return dict(on=on, style=style, speed=s.get("anim_speed") if s.get("anim_speed") in fd.ANIM_SPEEDS else "Calm", bg=bg)
+
+
+ANIM_BASE_CSS = ("#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}"
+                 "#bgfx>i{display:none;position:absolute;left:0;top:0;will-change:transform;backface-visibility:hidden;background-repeat:repeat}")
+ANIM_ENTER_CSS = ("@keyframes fade-in-up{from{opacity:0;transform:translateY(16px)}}"
+                  ".card:not(.soon),.kpi,.hero{animation:fade-in-up 400ms cubic-bezier(.22,1,.36,1) backwards}")
+ANIM_REDUCED_CSS = "@media(prefers-reduced-motion:reduce){#bgfx>i,#bgfx svg *,.card,.kpi,.hero{animation:none!important}}"
 
 
 def anim_css_html() -> str:
@@ -193,31 +194,26 @@ def anim_css_html() -> str:
     kind = a["bg"] if a["on"] else "None"
     css = [f":root{{--spd:{fd.ANIM_SPEEDS.get(a['speed'], 1.0)}}}"]
     if kind != "None":
-        css.append('body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;'
-                   '-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 28%,transparent 80%);'
-                   'mask-image:linear-gradient(to bottom,#000 0%,#000 28%,transparent 80%)}')
-        if kind == "Columns":
-            img, size, start, end, steps = fd.glow_columns_css(ui)
-            css.append(f"body::before{{opacity:{ui['glow']};background-image:{img};background-repeat:repeat-y;background-size:{size};"
-                       f"background-position:{start};animation:col-flow calc(4.2s * var(--spd)) steps({steps}) infinite}}"
-                       f"@keyframes col-flow{{to{{background-position:{end}}}}}")
-        else:
-            css.append(fd.bg_css(ui, kind).replace('[data-testid="stAppViewContainer"]', "body"))
+        # the moving background lives in #bgfx (layers the graphics card slides and fades; see fd.bg_layers_css)
+        layers, svg = fd.bg_layers_css(ui, kind)
+        css.append(ANIM_BASE_CSS)
+        css.append(layers)
+        if svg:
+            css.append(f':root{{--bgfx-svg:"{svg}"}}')
     if f["enter"]:
-        css.append("@keyframes fade-in-up{from{opacity:0;transform:translateY(16px)}}"
-                   ".card:not(.soon),.kpi,.hero{animation:fade-in-up 400ms cubic-bezier(.22,1,.36,1) backwards}")
-    css.append("@media(prefers-reduced-motion:reduce){body::before,body::after,.card,.kpi,.hero{animation:none!important}}")
+        css.append(ANIM_ENTER_CSS)
+    css.append(ANIM_REDUCED_CSS)
     return "".join(css)
 
 
-def theme_payload() -> dict:
-    s = real_settings()
+def theme_payload(s: dict | None = None) -> dict:
+    s = s if s is not None else real_settings()
     ui = fd.build_ui(s.get("theme"), bool(s.get("dark_mode")))
     return dict(ui={k: v for k, v in ui.items() if isinstance(v, (str, int, float, bool, list, dict))},
                 sem=fd.semantic_colors(ui), status=fd.status_palette(ui), dark=bool(ui["dark_mode"]),
                 themes=[dict(key=k, name=v["name"]) for k, v in fd.THEMES.items()], theme=s.get("theme"),
                 test_mode=fd.DATA_DIR != fd.REAL_DIR,
-                anim=anim_state(), anim_opts=dict(styles=list(fd.ANIM_STYLES), backgrounds=list(fd.ANIM_BGS), speeds=list(fd.ANIM_SPEEDS)))
+                anim=anim_state(s), anim_opts=dict(styles=list(fd.ANIM_STYLES), backgrounds=list(fd.ANIM_BGS), speeds=list(fd.ANIM_SPEEDS)))
 
 
 def cat_groups(c: Ctx, cats: list) -> dict:
@@ -251,7 +247,7 @@ def meta(c: Ctx) -> dict:
     return dict(today=date.today().isoformat(), current=cur, test_mode=fd.DATA_DIR != fd.REAL_DIR,
                 import_prompt=dict(show=bool(prompt), days_old=days_old, newest=None if pd.isna(newest) else newest.strftime("%a %b %d")),
                 periods=[dict(start=s, label=fd.label(s)) for s in c.starts], categories=sorted(cats, key=str.lower),
-                data_dir=str(fd.DATA_DIR), category_groups=cat_groups(c, cats), app_name=(rs.get("app_name") or "").strip(), lan=lan_state(), name_asked=bool(rs.get("name_asked") or (rs.get("app_name") or "").strip()), dev_reload=bool(rs.get("dev_reload")), hide_budget_mode=bool(rs.get("hide_budget_mode")), can_undo=bool(JOURNAL), theme_name=c.settings.get("theme"),
+                data_dir=str(fd.DATA_DIR), category_groups=cat_groups(c, cats), app_name=(rs.get("app_name") or "").strip(), name_asked=bool(rs.get("name_asked") or (rs.get("app_name") or "").strip()), dev_reload=bool(rs.get("dev_reload")), hide_budget_mode=bool(rs.get("hide_budget_mode")), can_undo=bool(JOURNAL), theme_name=c.settings.get("theme"),
                 period_mode=fd.period_mode(), period_day=fd.layout_at(date.today())["day"], email_enabled=EM_SCRIPT.exists(),
                 needs_setup=not c.starts, version=app_version())  # a brand-new install: no pay periods yet, so the page offers first-run setup
 
@@ -334,7 +330,8 @@ def income_lines(c: Ctx, period: str) -> list:
 def overview(c: Ctx, period: str) -> dict:
     today = date.today()
     p_start = date.fromisoformat(period)
-    row = lambda df: df[df.period_start == period].iloc[0]
+    row_of = lambda df, p_: df[df.period_start == p_].iloc[0]
+    row = lambda df: row_of(df, period)
     r = row(c.summary)
     b_hold = float(c.ep_hold[(c.ep_hold.period_start == period) & (c.ep_hold.kind == "budget")]["amount"].sum())
     b_act = float(c.ep_act[(c.ep_act.period_start == period) & (c.ep_act.kind == "budget")]["amount"].sum())
@@ -390,6 +387,9 @@ def overview(c: Ctx, period: str) -> dict:
                           state=stat.loc[i, "state"], status=stat.loc[i, "status"]))
     chips.sort(key=lambda x: x["date"])
     n_over = int((bills["state"] == "overdue").sum())
+    # the next paycheck's Safe to spend if this one ends with its "Left this period" (budget money not spent yet carries over too)
+    after = min((s for s in c.starts if s > period), default=None)
+    next_pc = None if after is None else dict(start=after, safe=float(row_of(c.summary, after).available + r_a.available - r.available))
     in_p = eplan[eplan.period_start == period]
     funds = float(r.available - r.income + r.expenses) + float(r.income)
     parts = [dict(name="Bills paid", amount=float(sched.loc[paid_idx, "amount"].sum()), kind="Scheduled"),
@@ -447,10 +447,11 @@ def overview(c: Ctx, period: str) -> dict:
     left_help = "Rollover + income - bills - full budgets - extras."
     return dict(
         period=period, label=fd.label(period), start=period, end=fd.period_end(p_start).isoformat(), days=fd.period_days(period), mode=fd.period_mode(p_start),
-        today=today.isoformat(), safe=float(r.available), held=unspent_b, funds=funds, parts=parts, daily=daily,
+        today=today.isoformat(), next_pc=next_pc, safe=float(r.available), held=unspent_b, funds=funds, parts=parts, daily=daily,
         chips=chips, tally=dict(paid=len(paid_idx), total=len(bills), still=float(sched.loc[todo_idx, "amount"].sum()),
                                 overdue=n_over),
-        kpis=dict(income=float(r.income), expenses=float(r_a.expenses), left=float(r_a.available)),
+        kpis=dict(income=float(r.income), planned=float(r_a.expenses) - float(in_p.loc[in_p.kind == "extra", "amount"].sum()),
+                  extra=float(in_p.loc[in_p.kind == "extra", "amount"].sum()), back=float(pb["total"]), left=float(r_a.available)),
         lines=lines, income_lines=income_lines(c, period), extras=extras, twins=twins, ideas=ideas, extras_spare=spare - pb["total"], extras_spent=spent_x - pb["total"], extras_back=pb["total"], paybacks=pb["suggest"], went=went[:15], left_help=left_help,
         marks_options=[l["item"] for l in lines if l["type"] == "Scheduled" and l["state"] != "paid" or l["paid_other"]])
 
@@ -1104,7 +1105,7 @@ def settings_update(upd: dict) -> str:
     look = {k: v for k, v in upd.items() if k in LOOK_KEYS}
     if look:
         save_real_settings(look)  # your look is yours: saved to your real settings even on sample data
-    rest = {k: v for k, v in upd.items() if k not in LOOK_KEYS and not str(k).startswith("lan_")}
+    rest = {k: v for k, v in upd.items() if k not in LOOK_KEYS}
     if rest:
         s = fd.load_settings()
         backup("settings.json")
@@ -1514,159 +1515,108 @@ def email_send_now() -> str:
     return out or "Sent."
 
 
-# ---------- phone access (opt-in): the ledger on your home Wi-Fi, behind a PIN ----------
-# Off unless you turn it on in Settings on this PC. When on, a second listener accepts private home-network addresses only
-# (never the internet), every such device must enter your PIN, and only this PC can change the setting. Kept in its own
-# file so Undo can't revert it. The PIN is stored as a salted hash.
-LAN: dict = {"srv": None, "fails": {}, "all": []}
-LAN_LOCK = threading.Lock()  # the wrong-PIN counters change under this lock, not under the one requests take turns on
-LAN_TRIES, LAN_WINDOW, LAN_ALL = 5, 60, 20  # tries a device gets per minute, and tries all devices together get per minute
-PIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Personal Finance Ledger</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#15122b;color:#eee;font:16px system-ui,sans-serif}
-form{width:min(320px,88vw);background:#231f45;border-radius:14px;padding:22px;box-shadow:0 6px 30px #0006}h1{font-size:1.1rem;margin:0 0 4px}p{margin:0 0 14px;color:#b7b2da;font-size:.9rem}
-input,button{width:100%;box-sizing:border-box;font:inherit;padding:11px;border-radius:9px;border:1px solid #5a52a8;background:#15122b;color:#eee}button{margin-top:10px;background:#7b6df0;border:0;font-weight:600}#e{color:#ff9aa8;min-height:1.2em;margin-top:8px;font-size:.88rem}</style></head>
-<body><form id="f"><h1>Personal Finance Ledger</h1><p>Enter your PIN to open it on this device.</p><input id="p" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" autofocus>
-<button>Open</button><div id="e"></div></form><script>f.onsubmit=async e=>{e.preventDefault();const r=await fetch("/api/lan/login",{method:"POST",headers:{"Content-Type":"application/json","X-Ledger":"1"},body:JSON.stringify({pin:p.value})});
-if(r.ok)location.reload();else{const j=await r.json().catch(()=>({}));e.textContent=j.error||"Wrong PIN.";p.value="";p.focus()}}</script></body></html>"""
+# ---------- a snapshot: the dashboard frozen on today's numbers, as one HTML file anyone can open ----------
+def snap_omit(get: dict, omit: set) -> None:
+    """Take the named bills, budgets and categories out of the lists a snapshot shows. Totals were worked out already, so they don't change."""
+    if not omit:
+        return
+    gone = lambda v: str(v).strip().lower() in omit  # noqa: E731
+    lists = {"lines": "item", "chips": "item", "extras": "item", "went": "category", "master": "item", "budgets": "category", "limits": "category",
+             "rules": "category", "xcats": "name", "onetime": "name", "debts": "name", "bills": "name", "all_bills": "name", "alerts": "name"}
+    for k, d in get.items():
+        if not isinstance(d, dict):
+            continue
+        for lst, key in lists.items():
+            if isinstance(d.get(lst), list):
+                d[lst] = [r for r in d[lst] if not (isinstance(r, dict) and gone(r.get(key, "")))]
+
+        def scrub(o):  # plain lists of names (the category menus, the order of the bill chips) and name -> group maps
+            if isinstance(o, dict):
+                for kk in [kk for kk in o if kk == "category_groups"]:
+                    o[kk] = {n: g for n, g in o[kk].items() if not gone(n)}
+                for v in o.values():
+                    scrub(v)
+            elif isinstance(o, list):
+                o[:] = [x for x in o if not (isinstance(x, str) and gone(x))]
+                for x in o:
+                    scrub(x)
+        scrub(d)
 
 
-def lan_file() -> Path:
-    """Where the PIN hash and signing secret live: this PC's local app-data folder, not beside your numbers (a cloud-synced
-    folder such as OneDrive would copy it). An earlier version kept it in the data folder, so it is moved on first use."""
-    env = os.environ.get("LEDGER_PHONE_FILE")
-    if env:
-        return Path(env)
-    f = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share")) / "PersonalFinanceLedger" / "phone_access.json"
-    old = fd.REAL_DIR / "phone_access.json"
-    if not f.exists() and old.exists():
-        try:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(old), str(f))
-        except OSError:
-            return old
-    return f
+def snapshot_html(omit: set | None = None) -> str:
+    """One self-contained .html file: the pages, styles and scripts of this app plus the numbers they would have asked the server for,
+    answered from the file itself. Nothing is sent anywhere and nothing is saved. It opens by double-click, so it can be emailed."""
+    c = Ctx()
+    st = HERE / "static"
+    m = meta(c)
+    cur = m["current"]
+    m.update(needs_setup=False, email_enabled=False, can_undo=False, data_dir="", import_prompt=False, test_mode=False, dev_reload=False)
+    get: dict = {"/api/meta": m, "/api/theme": theme_payload(), "/api/transactions": [], "/api/forecast": forecast_state(c)}
+    for p_ in m["periods"]:
+        get[f"/api/overview?period={p_['start']}"] = overview(c, p_["start"])
+        get[f"/api/plan?period={p_['start']}"] = plan_state(c, p_["start"])
+    an = clean(bills_trend(c, "", ""))
+    get["/api/analysis"] = an
+    for start in an.get("span", {}).get("all", [])[1:]:  # "Last 3" and "Last 6" start at one of these
+        get["/api/analysis?from=" + start["period"]] = clean(bills_trend(c, start["period"], ""))
+    # the debt sliders ask for a payoff date at any amount, so answer from a grid of amounts and the nearest paycheck date
+    debt: list = []
+    rows = get["/api/forecast"].get("rows", [])
+    ends = sorted({r["end"] for r in rows if r.get("phase") != "past" and r.get("end")})
+    for extra in range(0, 3001, 10):
+        for end in ends:
+            d = debt_summary(float(extra), end)
+            debt.append([extra, end, d])
+            if not d.get("has_debt"):
+                break
+        else:
+            continue
+        break
+    snap_omit(get, {str(x).strip().lower() for x in (omit or ())})
+    css = fd_anim = anim_css_html()
+    wx = re.search(r'--bgfx-svg:"([^"]+)"', fd_anim)
+    svgs = {}
+    if wx:
+        f = st / "weather" / f"{wx.group(1)}.svg"
+        if f.is_file():
+            svgs[wx.group(1)] = f.read_text(encoding="utf-8")
+    asof = date.today().strftime("%B %d, %Y").replace(" 0", " ")
+    data = {"asof": asof, "get": get, "debt": debt, "css": css, "svg": svgs, "cur": cur}
+    blob = json.dumps(clean(data)).replace("</", "<\\/")
+    shim = (r"""(()=>{const D=window.__SNAP,res=(b,c=200,t="application/json")=>new Response(typeof b==="string"?b:JSON.stringify(b),{status:c,headers:{"Content-Type":t}});
+window.fetch=(u,o)=>{u=String(u);const[p,q=""]=u.split("?"),sp=new URLSearchParams(q);
+if(o&&o.method==="POST")return Promise.resolve(res({error:"This is a snapshot from "+D.asof+", so changes aren't saved."},400));
+if(p==="/api/animcss")return Promise.resolve(res(D.css,200,"text/css"));
+if(p.startsWith("/weather/")){const n=decodeURIComponent(p.slice(9).replace(/\.svg$/,""));return Promise.resolve(res(D.svg[n]||"",200,"image/svg+xml"));}
+if(p==="/api/forecast/debt"){const x=+sp.get("extra")||0,t=sp.get("through")||"";let b=null,bd=1e18;
+ for(const e of D.debt){const d=Math.abs(e[0]-x)*1000+Math.abs(new Date(e[1])-new Date(t))/864e5;if(d<bd){bd=d;b=e[2];}}
+ return Promise.resolve(res(b||{has_debt:false,owed:0}));}
+let k=p;if(p==="/api/overview"||p==="/api/plan")k=p+"?period="+(sp.get("period")||D.cur);else if(p==="/api/analysis"&&sp.get("from")&&D.get[p+"?from="+sp.get("from")])k=p+"?from="+sp.get("from");
+return Promise.resolve(D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},404));};})();""")
+    h = (st / "index.html").read_text(encoding="utf-8")
+    h = re.sub(r'<link rel="stylesheet" href="(style|setup)\.css">', lambda mm: f"<style>{(st / (mm.group(1) + '.css')).read_text(encoding='utf-8')}</style>" if mm.group(1) == "style" else "", h)
+    h = h.replace("</head>", "<style>.snaptag{font-size:.78rem;padding:5px 11px;border:1px solid var(--bd,#8884);border-radius:99px;white-space:nowrap}"
+                  "#an .fld{display:none}#an .anctl{gap:0}</style></head>", 1)
+    h = h.replace('<button class="b" id="undo" title="Put back the last file changed">Undo</button>',
+                  f'<button id="undo" hidden></button><span class="snaptag" title="This file is a copy of the ledger on that day. Nothing in it changes.">Snapshot of {asof}</span>')
+    h = h.replace('<button data-t="tx">Transactions</button>', "").replace('<button data-t="em">Email</button>', "")
+    h = re.sub(r'<nav class="rail".*?</nav>', "", h, flags=re.S)
+    h = re.sub(r'<aside id="panel"[^>]*></aside>', "", h)
 
-
-def lan_cfg() -> dict:
-    try:
-        return json.loads(lan_file().read_text())
-    except (OSError, ValueError):
-        return {}
-
-
-def _lan_write(cfg: dict) -> None:
-    lan_file().parent.mkdir(parents=True, exist_ok=True)
-    lan_file().write_text(json.dumps(cfg))
-
-
-def _pin_hash(pin: str, salt: str) -> str:
-    return hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salt), 120_000).hex()
-
-
-def _private_ip(addr: str) -> bool:
-    """A home-network address (192.168.x.x, 10.x.x.x, 172.16-31.x.x, link-local): never a public internet address."""
-    try:
-        ip = ipaddress.ip_address(addr)
-        ip = getattr(ip, "ipv4_mapped", None) or ip
-        return ip.is_private and not ip.is_unspecified
-    except ValueError:
-        return False
-
-
-def _lan_token(cfg: dict) -> str:
-    return hmac.new(cfg["secret"].encode(), ("auth|" + cfg["hash"]).encode(), "sha256").hexdigest()
-
-
-def lan_ips() -> list:
-    """This PC's home-network addresses, the likely one first."""
-    found = []
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))  # nothing is sent: it only picks the network card that would be used
-            found.append(s.getsockname()[0])
-    except OSError:
-        pass
-    # looking up this computer's own name can stall for many seconds on a Mac or a network with odd DNS, so give it two seconds at most
-    named: list = []
-
-    def by_name() -> None:
-        try:
-            named.extend(socket.gethostbyname_ex(socket.gethostname())[2])
-        except OSError:
-            pass
-    t = threading.Thread(target=by_name, daemon=True)
-    t.start()
-    t.join(2)
-    found += named
-    out = []
-    for a in found:
-        if a not in out and _private_ip(a) and not a.startswith("127."):
-            out.append(a)
-    return out
-
-
-def lan_state() -> dict:
-    cfg = lan_cfg()
-    return dict(enabled=bool(cfg.get("enabled")), has_pin=bool(cfg.get("hash")), running=LAN["srv"] is not None, port=PORT,
-                weak=bool(cfg.get("hash")) and int(cfg.get("len") or 0) < 6,
-                urls=[f"http://{a}:{PORT}" for a in lan_ips()] if cfg.get("enabled") else [])  # no lookup at all while phone access is off
-
-
-def lan_start() -> None:
-    if LAN["srv"] is None:
-        srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        LAN["srv"] = srv
-
-
-def lan_stop() -> None:
-    srv, LAN["srv"] = LAN["srv"], None
-    if srv is not None:
-        srv.shutdown()
-        srv.server_close()
-
-
-def lan_set(enabled: bool, pin: str, signout: bool = False) -> str:
-    cfg = lan_cfg()
-    pin = (pin or "").strip()
-    if pin:
-        if not 6 <= len(pin) <= 32 or " " in pin:
-            raise ValueError("The PIN must be 6 to 32 characters with no spaces. Six or more digits is a good choice.")
-        salt = secrets.token_hex(16)
-        cfg.update(salt=salt, hash=_pin_hash(pin, salt), len=len(pin), secret=secrets.token_hex(32))  # a new secret signs every phone out
-    if signout:
-        cfg["secret"] = secrets.token_hex(32)  # every phone has to enter the PIN again
-    if enabled and not cfg.get("hash"):
-        raise ValueError("Pick a PIN first. Every phone has to enter it.")
-    cfg["enabled"] = bool(enabled)
-    cfg.setdefault("secret", secrets.token_hex(32))
-    if signout and not pin and enabled == bool(lan_cfg().get("enabled")):
-        _lan_write(cfg)
-        LAN["fails"].clear()
-        return "Every phone has been signed out. They'll ask for the PIN again."
-    _lan_write(cfg)
-    LAN["fails"].clear()
-    if enabled:
-        try:
-            lan_start()
-        except OSError as e:
-            cfg["enabled"] = False
-            _lan_write(cfg)
-            raise ValueError(f"Couldn't open the ledger to your network: {e}")
-        urls = lan_ips()
-        where = ("Open http://%s:%s on a phone on the same Wi-Fi." % (urls[0], PORT)) if urls else "Open this PC's network address on a phone on the same Wi-Fi."
-        return "Phone access is on. " + where + (" If Windows asks about the firewall, allow it on private networks." if not pin else "")
-    lan_stop()
-    return "Phone access is off."
+    def script(mm):
+        n = mm.group(1)
+        if n in ("settings", "email", "setup"):
+            return ""
+        return "<script>" + (st / f"{n}.js").read_text(encoding="utf-8").replace("</script", "<\\/script") + "</script>"
+    h = re.sub(r'<script src="(\w+)\.js"></script>', script, h)
+    # the snapshot's data and its stand-in for the server go first, before any page script runs
+    return h.replace("<body>", f"<body>\n<script>window.__SNAP={blob};{shim}</script>", 1)
 
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 60  # a device that opens a connection and says nothing is let go after a minute
 
-    def _is_local(self) -> bool:
-        return self.client_address[0] in ("127.0.0.1", "::1")
-
-    def _send(self, obj, code: int = 200, ctype: str = "application/json") -> None:
+    def _send(self, obj, code: int = 200, ctype: str = "application/json", headers: dict | None = None) -> None:
         body = obj if isinstance(obj, bytes) else json.dumps(clean(obj)).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -1676,88 +1626,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for k_, v_ in (headers or {}).items():
+            self.send_header(k_, v_)
         self.end_headers()
         self.wfile.write(body)
 
-    def _lan_gate(self, post: bool, host: str) -> bool:
-        """A request from another device. Allowed only when phone access is on, from a home-network address, to a home-network
-        Host name, and with the right PIN (a cookie the PIN page sets). Sends its own reply when it says no."""
-        cfg = lan_cfg()
-        ip = self.client_address[0]
-        if not cfg.get("enabled") or not cfg.get("hash") or not _private_ip(ip):
-            self._send({"error": "This ledger only opens on the PC it runs on."}, 403)
-            return False
-        me = socket.gethostname().lower()
-        if not (_private_ip(host) or host in (me, me + ".local")):
-            self._send({"error": "Blocked: unexpected address."}, 403)
-            return False
-        path = urlparse(self.path).path
-        if post and path == "/api/lan/login":
-            try:
-                n = int(self.headers.get("Content-Length", 0) or 0)
-            except ValueError:
-                n = -1
-            if not 0 <= n <= 4096:
-                self._send({"error": "Bad request."}, 400)
-                return False
-            try:
-                pin = str(json.loads(self.rfile.read(n) or b"{}").get("pin") or "")
-            except (ValueError, AttributeError):
-                self._send({"error": "Bad request."}, 400)
-                return False
-            now = time.time()
-            with LAN_LOCK:  # the try is counted BEFORE the slow check, so a burst of parallel tries still runs into the limit
-                count, since = LAN["fails"].get(ip, (0, now))
-                if now - since > LAN_WINDOW:
-                    count, since = 0, now
-                recent = [t for t in LAN["all"] if now - t < LAN_WINDOW]
-                blocked = count >= LAN_TRIES or len(recent) >= LAN_ALL
-                if not blocked:
-                    LAN["fails"][ip] = (count + 1, since)
-                    recent.append(now)
-                LAN["all"] = recent
-            if blocked:
-                self._send({"error": "Too many tries. Wait a minute."}, 429)
-                return False
-            if hmac.compare_digest(_pin_hash(pin, cfg["salt"]), cfg["hash"]):
-                with LAN_LOCK:
-                    LAN["fails"].pop(ip, None)
-                body = json.dumps({"ok": True}).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Set-Cookie", f"ledger_auth={_lan_token(cfg)}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict")
-                self.send_header("X-Frame-Options", "SAMEORIGIN")
-                self.end_headers()
-                self.wfile.write(body)
-            else:
-                time.sleep(0.3)
-                self._send({"error": "Wrong PIN."}, 401)
-            return False
-        jar = SimpleCookie(self.headers.get("Cookie") or "")
-        if "ledger_auth" in jar and hmac.compare_digest(jar["ledger_auth"].value, _lan_token(cfg)):
-            if sys.platform == "win32":  # a phone in use counts as activity, so the PC's idle sleep timer starts over
-                try:
-                    import ctypes
-                    ctypes.windll.kernel32.SetThreadExecutionState(0x00000001)  # ES_SYSTEM_REQUIRED
-                except Exception:
-                    pass
-            return True
-        if post or path.startswith("/api/"):
-            self._send({"error": "PIN needed."}, 401)
-        else:
-            self._send(PIN_PAGE.encode(), 200, "text/html; charset=utf-8")
-        return False
-
     def _guard(self, post: bool) -> bool:
-        """This ledger answers this PC, plus (only if you turn on phone access) PIN-holding devices on your home network.
-        Turn away odd Host names (DNS rebinding tricks) and, for changes, other websites (they can't send our custom
-        header or a matching Origin)."""
+        """This ledger answers this PC only. Turn away odd Host names (DNS rebinding tricks) and, for changes, other
+        websites (they can't send our custom header or a matching Origin)."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        if self.client_address[0] not in ("127.0.0.1", "::1"):
-            if not self._lan_gate(post, host):
-                return False
-        elif host not in ("localhost", "127.0.0.1", "::1"):
+        if self.client_address[0] not in ("127.0.0.1", "::1") or host not in ("localhost", "127.0.0.1", "::1"):
             self._send({"error": "Blocked: unexpected address."}, 403)
             return False
         if post:
@@ -1792,16 +1670,16 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/meta":
                 maybe_extend()
                 m = meta(Ctx())
-                if not self._is_local():
-                    m["data_dir"] = ""  # a phone has no use for the PC's folder path
                 return self._send(m)
-            if u.path.startswith("/api/email") and not self._is_local():
-                return self._send({"error": "Email settings are only available on the PC itself."}, 403)
             if u.path == "/api/overview":
                 c = Ctx()
                 return self._send(overview(c, q.get("period") or fd.current_period(c.starts)))
             if u.path == "/api/transactions":
                 return self._send(transactions(Ctx()))
+            if u.path == "/api/snapshot":
+                name = f"Ledger snapshot {date.today().isoformat()}.html"
+                return self._send(snapshot_html(set(parse_qs(u.query).get("omit", []))).encode("utf-8"), ctype="text/html; charset=utf-8",
+                                  headers={"Content-Disposition": f'attachment; filename="{name}"'})
             if u.path == "/api/animcss":
                 return self._send(anim_css_html().encode(), ctype="text/css; charset=utf-8")
             if u.path == "/api/email/task":  # looked up apart from the Email tab itself, because Task Scheduler is slow to answer
@@ -1830,7 +1708,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # show the problem in the page instead of a blank screen
             import traceback
             traceback.print_exc()
-            self._send({"error": str(e) if self._is_local() else "Something went wrong."}, 500)
+            self._send({"error": str(e)}, 500)
 
     def _post(self) -> None:
         try:
@@ -1843,8 +1721,6 @@ class Handler(BaseHTTPRequestHandler):
             b = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
             return self._send({"error": "Bad request."}, 400)
-        if urlparse(self.path).path.startswith("/api/email/") and not self._is_local():
-            return self._send({"error": "Email settings and sending are only available on the PC itself."}, 403)
         GROUP[0] += 1
         extra: dict = {}  # anything a route wants to hand back besides the message (the new row's id for Add)
         try:
@@ -1962,10 +1838,6 @@ class Handler(BaseHTTPRequestHandler):
                 new = pd.DataFrame({"period_start": b["period"], "item": b["items"]})
                 save("paid_marks", pd.concat([keep, new], ignore_index=True))
                 msg = "Saved."
-            elif p == "/api/lan/set":
-                if self.client_address[0] not in ("127.0.0.1", "::1"):
-                    return self._send({"error": "Change phone access on the PC itself."}, 403)
-                msg = lan_set(bool(b.get("enabled")), str(b.get("pin") or ""), bool(b.get("signout")))
             elif p == "/api/undo":
                 msg = undo()
             else:
@@ -1974,7 +1846,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             import traceback
             traceback.print_exc()
-            self._send(dict(ok=False, error=str(e) if self._is_local() else "Something went wrong."), 500)
+            self._send(dict(ok=False, error=str(e)), 500)
 
     def log_message(self, *a) -> None:
         pass
@@ -1985,11 +1857,6 @@ if __name__ == "__main__":
         set_data_dir(True)
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)  # this PC only: nothing opens the ledger to other devices
     url = f"http://127.0.0.1:{PORT}"
-    if lan_cfg().get("enabled") and not RESTART[0]:  # phone access was left on: open the network listener again
-        try:
-            lan_start()
-        except OSError as e:
-            print(f"Phone access could not start: {e}")
     print(f"Personal Finance Ledger at {url}   data: {fd.DATA_DIR}   (Ctrl+C to stop)")
     if "--open" in sys.argv:
         webbrowser.open(url)

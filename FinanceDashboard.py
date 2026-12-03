@@ -2183,6 +2183,194 @@ def bg_css(ui: dict, kind: str) -> str:
     return ""  # Columns (the default, already in theme_css) and None are handled by the caller
 
 
+def bg_layers_css(ui: dict, kind: str) -> tuple[str, str]:
+    """The animated backgrounds for the web ledger, built so the graphics card does the work: every moving part is its own
+    layer (an <i> inside #bgfx) that is drawn once and then only slid (transform) or faded (opacity). The older bg_css moved
+    gradients and background positions, which makes the browser redraw the whole page every frame and kept a CPU core busy.
+    Each tile slides by exactly one tile, so loops never jump. Slow drifts move in whole-pixel steps (steps(n), n = the
+    distance in pixels) instead of every frame: it looks the same, and the window only redraws when something actually moved.
+    Busy scenes (weather, drips, shooting stars) set --bgfx-fps, and the page then moves them that many times a second
+    instead of every frame (see bgClock in app.js). Returns (css, weather picture name or "")."""
+    dark, sp = ui["dark_mode"], list(ui["spec"])
+    ink = ui["dark"]
+    fade = "linear-gradient(to bottom,#000 0%,#000 28%,transparent 80%)"
+
+    def tint(c: str, a: float = 1.0) -> str:
+        c2 = _mix(c, "#ffffff", 0.25) if dark else _mix(c, ink, 0.12)
+        return c2 if a >= 1 else f"color-mix(in srgb, {c2} {round(a * 100)}%, transparent)"
+
+    def secs(x: float) -> str:
+        return f"calc({x:g}s * var(--spd))"
+
+    def box(opacity: float = 1.0, mask: str | None = fade, extra: str = "") -> str:
+        m = f"-webkit-mask-image:{mask};mask-image:{mask};" if mask else ""
+        return f"#bgfx{{opacity:{opacity:g};{m}{extra}}}"
+
+    def L(k: int, css: str) -> str:
+        return f"#bgfx>i:nth-child({k}){{display:block;{css}}}"
+
+    def dots(n: int, seed: int, radius: float, colors: list[str]) -> list[str]:
+        return [f"radial-gradient(circle at {px:.1f}% {py:.1f}%, {colors[i % len(colors)]} 0, {colors[i % len(colors)]} {radius:g}px, "
+                f"transparent {radius + 0.9:g}px)" for i, (px, py) in enumerate(_scatter(n, seed))]
+
+    if kind.startswith("Weather: "):
+        # the picture is put inline in the first layer (as page content its moving parts are cheap to redraw; as a background
+        # image the whole picture was redrawn every frame)
+        return (":root{--bgfx-fps:20}" + box(0.6 if dark else 0.45, None) + L(1, "inset:0;width:100vw;height:100vh;will-change:auto"),
+                kind.split(": ", 1)[1].lower())
+
+    if kind == "Columns":
+        kp = ui["kpi"]
+        base = [ui["primary"], kp[0], ui["accent"], kp[2], kp[3], kp[1], _mix(ui["primary"], ui["accent"], 0.5), _mix(kp[0], kp[2], 0.5)]
+        n, cell, gap, ramp, blank = 16, 7, 1, 11, 5
+        colors = [base[i % 8] if i < 8 else _mix(base[i % 8], base[(i + 1) % 8], 0.5) for i in range(n)]
+        cells, pitch = ramp + blank, cell + gap
+        tile = cells * pitch
+        css = [box(ui["glow"])]
+        for i, c in enumerate(colors):
+            stops = []
+            for j in range(cells):
+                y = j * pitch
+                if j < ramp:
+                    shade = _mix(ui["canvas"], c, 0.08 + 0.92 * (j / (ramp - 1)) ** 1.5)
+                    stops.append(f"{shade} {y}px {y + cell}px, transparent {y + cell}px {y + pitch}px")
+                else:
+                    stops.append(f"transparent {y}px {y + pitch}px")
+            k = 1 if i % 2 == 0 else 2  # every other column falls twice as fast
+            off = ((i * 3) % cells) * pitch
+            css.append(L(i + 1, f"left:calc({i} * {100 / n:g}vw);width:calc({100 / n:g}vw - {gap}px);top:{-2 * tile}px;"
+                                f"height:calc(100vh + {4 * tile}px);background-image:linear-gradient(to bottom, {', '.join(stops)});"
+                                f"background-size:100% {tile}px;background-position:0 {off}px;"
+                                f"animation:fx-fall{k} calc(4.2s * var(--spd)) steps({cells}) infinite"))
+        css.append(f"@keyframes fx-fall1{{from{{transform:translateY(0)}}to{{transform:translateY({tile}px)}}}}"
+                   f"@keyframes fx-fall2{{from{{transform:translateY(0)}}to{{transform:translateY({2 * tile}px)}}}}")
+        return "".join(css), ""
+
+    if kind == "Prismatic parallax drift":
+        # Codioful's "Prismatic parallax drift" colours and layering (credited in the README); each part moves on its own layer
+        return (box(0.55 if dark else 0.4, None, "isolation:isolate;")
+                + L(1, "inset:0;width:100vw;height:100vh;will-change:auto;background:linear-gradient(150deg, rgba(255, 107, 53, 1) 0%, rgba(239, 71, 111, 1) 100%)")
+                + L(2, "width:125vw;height:125vh;mix-blend-mode:screen;background:repeating-linear-gradient(45deg, rgba(255, 0, 255, 0.5) 0%, rgba(0, 255, 255, 0.5) 49.9%, "
+                       "rgba(255, 0, 255, 0.5) 50%, rgba(0, 255, 255, 0.5) 99.9%, rgba(0, 255, 255, 0.5) 100%) 0 0 / 25vw 25vh;"
+                       f"animation:fx-pp-stripes {secs(26)} steps(480) infinite")
+                + L(3, "width:100vw;height:102vh;mix-blend-mode:difference;background:linear-gradient(0deg, rgba(255, 0, 64, 0.5) 1px, transparent 1px) 0 0 / 100% 2vh;"
+                       f"animation:fx-pp-lines {secs(6)} steps(20) infinite")
+                + L(4, "width:150vw;height:150vh;mix-blend-mode:exclusion;background:radial-gradient(ellipse farthest-corner at 0% 0%, transparent 0%, transparent 47.4%, "
+                       "rgba(255, 20, 147, 0.4) 78.17%, rgba(255, 20, 147, 1) 100%);"
+                       f"animation:fx-pp-glow2 {secs(44)} steps(480) infinite alternate")
+                + L(5, "width:150vw;height:150vh;mix-blend-mode:exclusion;background:radial-gradient(ellipse farthest-corner at 50% 75%, transparent 0%, transparent 52.13%, "
+                       "rgba(131, 56, 236, 0.4) 73.74%, rgba(131, 56, 236, 1) 100%);"
+                       f"animation:fx-pp-glow1 {secs(44)} steps(480) infinite alternate")
+                + "@keyframes fx-pp-stripes{from{transform:translate(-25vw,-25vh)}to{transform:translate(0,0)}}"
+                  "@keyframes fx-pp-lines{from{transform:translateY(-2vh)}to{transform:translateY(0)}}"
+                  "@keyframes fx-pp-glow1{from{transform:translate(0,0)}to{transform:translate(-50vw,-50vh)}}"
+                  "@keyframes fx-pp-glow2{from{transform:translate(-50vw,-50vh)}to{transform:translate(0,0)}}"), ""
+
+    if kind == "Stars":
+        cols = [tint(c, 0.8) for c in sp]
+        css = [box(0.95)]
+        for k, (n, seed, r, t, cc) in enumerate(((18, 11, 1.2, 320, cols), (12, 23, 1.7, 520, cols[::-1]), (8, 37, 2.4, 860, cols)), start=1):
+            css.append(L(k, f"width:100vw;height:calc(100vh + {t}px);background-image:{', '.join(dots(n, seed, r, cc))};"
+                            f"background-size:{t}px {t}px;animation:fx-up{k} {secs(90)} steps({t}) infinite"))
+            css.append(f"@keyframes fx-up{k}{{from{{transform:translateY(0)}}to{{transform:translateY(-{t}px)}}}}")
+        return "".join(css), ""
+
+    if kind == "Shooting stars":
+        star_cols = [tint(c, 0.95) for c in sp]
+        css = [":root{--bgfx-fps:24}", box(1), L(1, f"inset:0;width:100vw;height:100vh;background-image:{', '.join(dots(46, 7, 1.6, star_cols))};"
+                            f"animation:fx-twinkle {secs(7)} steps(14) infinite alternate"),
+               "@keyframes fx-twinkle{from{opacity:.45}to{opacity:1}}"]
+        ys, durs, delays = [14, 38, 62, 88, 118, 150], [9, 13, 11, 17, 15, 12], [0, -4, -7, -2, -10, -5]
+        for i in range(6):
+            css.append(L(i + 2, f"left:-40vw;top:{ys[i] - 50}vh;width:260px;height:3px;opacity:.85;transform-origin:0 0;"
+                                f"background:linear-gradient(90deg, transparent, {tint(sp[(i * 2 + 2) % 6], 1)});"
+                                f"animation:fx-shoot {secs(durs[i])} linear {delays[i]}s infinite"))
+        css.append("@keyframes fx-shoot{0%{transform:rotate(30deg) translateX(-300px)}16%,100%{transform:rotate(30deg) translateX(200vw)}}")
+        return "".join(css), ""
+
+    if kind == "Color drip":
+        n = 14
+        xs = [4 + i * (92 / (n - 1)) + (-1) ** i * 1.2 for i in range(n)]
+        durs = [8, 11, 7, 13, 9, 15, 10, 12, 7.5, 14, 9.5, 11.5, 8.5, 13.5]
+        delays = [0, -3, -6, -1, -9, -4, -7, -2, -11, -5, -8, -10, -12, -3.5]
+        css = [":root{--bgfx-fps:20}", box(0.85), "@keyframes fx-drip{0%{transform:translateY(0)}72%,100%{transform:translateY(calc(100vh + 380px))}}"]
+        for i in range(n):
+            css.append(L(i + 1, f"left:{xs[i]:.1f}%;top:-190px;width:3px;height:190px;"
+                                f"background:linear-gradient(to bottom, transparent, {tint(sp[i % 6], 0.9)});"
+                                f"animation:fx-drip {secs(durs[i])} cubic-bezier(.45,.05,.8,.6) {delays[i]}s infinite"))
+        return "".join(css), ""
+
+    if kind == "Gradient lines":
+        a, b = tint(sp[1], 0.5), tint(sp[3], 0.5)
+        return (box(0.9)
+                + L(1, f"inset:0;width:100vw;height:100vh;will-change:auto;background:repeating-linear-gradient(90deg, transparent 0 26px, {tint(sp[0], 0.22)} 26px 27px)")
+                + L(2, f"width:160vw;height:100vh;background:linear-gradient(90deg, transparent, {a} 55%, transparent) 0 0 / 60vw 100% repeat-x;"
+                       f"animation:fx-gl1 {secs(16)} steps(575) infinite")
+                + L(3, f"width:140vw;height:100vh;background:linear-gradient(90deg, transparent, {b} 50%, transparent) 0 0 / 40vw 100% repeat-x;"
+                       f"animation:fx-gl2 {secs(23)} steps(385) infinite")
+                + "@keyframes fx-gl1{from{transform:translateX(-60vw)}to{transform:translateX(0)}}"
+                  "@keyframes fx-gl2{from{transform:translateX(0)}to{transform:translateX(-40vw)}}"), ""
+
+    if kind == "Angled pattern":
+        def rows(c1: str, c2: str) -> str:
+            return f"linear-gradient(112deg, {c1} 0 36%, transparent 36% 50%, {c2} 50% 86%, transparent 86%)"
+        band = "linear-gradient(to bottom, #000 0 64px, transparent 64px)"
+        def mask(off: int) -> str:
+            return (f"-webkit-mask-image:{band};mask-image:{band};-webkit-mask-size:100% 128px;mask-size:100% 128px;"
+                    f"-webkit-mask-position:0 {off}px;mask-position:0 {off}px")
+        return (box(1)
+                + L(1, f"width:calc(100vw + 150px);height:100vh;opacity:.42;{mask(0)};background:{rows(tint(sp[0], 0.55), tint(sp[2], 0.4))} 0 0 / 150px 128px;"
+                       f"animation:fx-ang-r {secs(14)} steps(150) infinite")
+                + L(2, f"width:calc(100vw + 150px);height:100vh;opacity:.42;{mask(64)};background:{rows(tint(sp[3], 0.55), tint(sp[5], 0.4))} 0 0 / 150px 128px;"
+                       f"animation:fx-ang-l {secs(18)} steps(150) infinite")
+                + "@keyframes fx-ang-r{from{transform:translateX(-150px)}to{transform:translateX(0)}}"
+                  "@keyframes fx-ang-l{from{transform:translateX(0)}to{transform:translateX(-150px)}}"), ""
+
+    if kind == "Octagons":
+        sz, gap, c = 84, 2, 18  # the corners no longer breathe in and out (that redrew every frame); the tiles drift and pulse instead
+        fill = f"color-mix(in srgb, {tint(sp[4], 1)} 17%, transparent)"
+        cv = ui["canvas"]
+        cut = lambda ang: f"linear-gradient({ang}deg, {cv} {c}px, transparent {c}px)"
+        img = (f"linear-gradient(to right, {cv} 0 {gap}px, transparent {gap}px), linear-gradient(to bottom, {cv} 0 {gap}px, transparent {gap}px), "
+               f"{cut(135)}, {cut(225)}, {cut(315)}, {cut(45)}, linear-gradient({fill}, {fill})")
+        return (box(1)
+                + L(1, f"width:calc(100vw + {2 * sz}px);height:calc(100vh + {2 * sz}px);background-image:{img};background-size:{sz}px {sz}px;"
+                       f"animation:fx-oct {secs(40)} steps({2 * sz}) infinite, fx-pulse {secs(7)} steps(12) infinite alternate")
+                + f"@keyframes fx-oct{{from{{transform:translate(-{2 * sz}px,-{2 * sz}px)}}to{{transform:translate(0,0)}}}}"
+                  "@keyframes fx-pulse{from{opacity:.7}to{opacity:1}}"), ""
+
+    if kind == "Shifting pattern":
+        c1, c2, c3, c4 = (tint(sp[i], 0.30) for i in (0, 2, 3, 5))
+        return (box(0.9)
+                + L(1, f"left:-96px;top:-96px;width:calc(100vw + 192px);height:calc(100vh + 192px);"
+                       f"background:conic-gradient(from 45deg at 50% 50%, {c1} 0 25%, transparent 0 50%, {c2} 0 75%, transparent 0) 0 0 / 96px 96px;"
+                       f"animation:fx-shift1 {secs(8)} steps(1, end) infinite")
+                + L(2, f"left:-56px;top:-56px;width:calc(100vw + 112px);height:calc(100vh + 112px);"
+                       f"background:conic-gradient(from 0deg at 50% 50%, {c3} 0 25%, transparent 0 50%, {c4} 0 75%, transparent 0) 0 0 / 56px 56px;"
+                       f"animation:fx-shift2 {secs(8)} steps(1, end) infinite")
+                + "@keyframes fx-shift1{0%,24.99%{transform:translate(0,0)}25%,49.99%{transform:translate(48px,0)}"
+                  "50%,74.99%{transform:translate(48px,48px)}75%,100%{transform:translate(0,48px)}}"
+                  "@keyframes fx-shift2{0%,24.99%{transform:translate(0,0)}25%,49.99%{transform:translate(-28px,28px)}"
+                  "50%,74.99%{transform:translate(-28px,0)}75%,100%{transform:translate(0,-28px)}}"), ""
+
+    if kind == "Triangles":
+        def tile(w: int, h: int, c: tuple[str, str, str], a: float) -> str:
+            cols = [_mix(x, ink, 0.1) if not dark else _mix(x, "#ffffff", 0.2) for x in c]
+            svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>"
+                   f"<polygon points='{w / 2},0 0,{h} {w},{h}' fill='{cols[0]}' fill-opacity='{a}'/>"
+                   f"<polygon points='0,0 {w / 2},0 0,{h}' fill='{cols[1]}' fill-opacity='{a * .8:.3f}'/>"
+                   f"<polygon points='{w / 2},0 {w},0 {w},{h}' fill='{cols[2]}' fill-opacity='{a * .65:.3f}'/></svg>")
+            return 'url("data:image/svg+xml,' + svg.replace("#", "%23").replace("<", "%3C").replace(">", "%3E") + '")'
+        return (box(1)
+                + L(1, f"width:calc(100vw + 120px);height:calc(100vh + 104px);background:{tile(120, 104, (sp[0], sp[2], sp[4]), 0.20)} 0 0 / 120px 104px;"
+                       f"animation:fx-tri1 {secs(60)} steps(120) infinite")
+                + L(2, f"width:calc(100vw + 220px);height:calc(100vh + 190px);background:{tile(220, 190, (sp[1], sp[3], sp[5]), 0.16)} 0 0 / 220px 190px;"
+                       f"animation:fx-tri2 {secs(60)} steps(220) infinite")
+                + "@keyframes fx-tri1{from{transform:translate(-120px,-104px)}to{transform:translate(0,0)}}"
+                  "@keyframes fx-tri2{from{transform:translate(0,-190px)}to{transform:translate(-220px,0)}}"), ""
+    return "", ""
+
+
 ANIM_SPEEDS = {"Calm": 1.0, "Medium": 0.5, "Lively": 0.22}  # multiplies every animation's duration
 # which effects each style turns on: bg = falling colour columns, ring = spinning spectrum ring on the top cards,
 # glare = the sweeping rainbow glare, flow = drifting banner strip / title / tab underline / pulsing dots / progress bar /
