@@ -478,3 +478,6 @@ html.paused *,html.paused *::before,html.paused *::after,html.paused body::befor
 /* Overview top cards: four in a row, two by two on narrow windows (never three and one) */
 #kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:900px){#kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Overview: the next paycheck's amount, under Safe to spend */
+.nextpc:not(:empty){display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:.9rem;color:var(--mu)}
+.nextpc b{font-size:1.25rem;color:var(--tx)}.nextpc b.neg{color:var(--red)}

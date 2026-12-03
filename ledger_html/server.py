@@ -332,7 +332,8 @@ def income_lines(c: Ctx, period: str) -> list:
 def overview(c: Ctx, period: str) -> dict:
     today = date.today()
     p_start = date.fromisoformat(period)
-    row = lambda df: df[df.period_start == period].iloc[0]
+    row_of = lambda df, p_: df[df.period_start == p_].iloc[0]
+    row = lambda df: row_of(df, period)
     r = row(c.summary)
     b_hold = float(c.ep_hold[(c.ep_hold.period_start == period) & (c.ep_hold.kind == "budget")]["amount"].sum())
     b_act = float(c.ep_act[(c.ep_act.period_start == period) & (c.ep_act.kind == "budget")]["amount"].sum())
@@ -388,6 +389,9 @@ def overview(c: Ctx, period: str) -> dict:
                           state=stat.loc[i, "state"], status=stat.loc[i, "status"]))
     chips.sort(key=lambda x: x["date"])
     n_over = int((bills["state"] == "overdue").sum())
+    # the next paycheck's Safe to spend if this one ends with its "Left this period" (budget money not spent yet carries over too)
+    after = min((s for s in c.starts if s > period), default=None)
+    next_pc = None if after is None else dict(start=after, safe=float(row_of(c.summary, after).available + r_a.available - r.available))
     in_p = eplan[eplan.period_start == period]
     funds = float(r.available - r.income + r.expenses) + float(r.income)
     parts = [dict(name="Bills paid", amount=float(sched.loc[paid_idx, "amount"].sum()), kind="Scheduled"),
@@ -445,7 +449,7 @@ def overview(c: Ctx, period: str) -> dict:
     left_help = "Rollover + income - bills - full budgets - extras."
     return dict(
         period=period, label=fd.label(period), start=period, end=fd.period_end(p_start).isoformat(), days=fd.period_days(period), mode=fd.period_mode(p_start),
-        today=today.isoformat(), safe=float(r.available), held=unspent_b, funds=funds, parts=parts, daily=daily,
+        today=today.isoformat(), next_pc=next_pc, safe=float(r.available), held=unspent_b, funds=funds, parts=parts, daily=daily,
         chips=chips, tally=dict(paid=len(paid_idx), total=len(bills), still=float(sched.loc[todo_idx, "amount"].sum()),
                                 overdue=n_over),
         kpis=dict(income=float(r.income), planned=float(r_a.expenses) - float(in_p.loc[in_p.kind == "extra", "amount"].sum()),

@@ -36,8 +36,7 @@ function panel() {
     <label class="tog" style="margin-top:8px"><input type="checkbox" id="d_anim" ${t.anim.on ? "checked" : ""}> Animations <u class="hp" title="Off gives the plain, still theme: no moving colours behind the page and no cards rising in.">ⓘ</u></label>
     ${t.anim.on ? (() => { const wx = t.anim.bg.startsWith("Weather: "), moving = !wx && t.anim.bg !== "None"; return `<div class="pbox" style="margin-top:8px">
       <label class="fl">Background <u class="hp" title="The moving picture behind the page. Weather and Animated draw their own colors; Patterns use your theme's colors.">ⓘ</u><select id="d_abg">${bgOptions(t.anim_opts.backgrounds, t.anim.bg)}</select></label>
-      ${moving ? `<label class="fl">Speed <u class="hp" title="How fast the background moves.">ⓘ</u><select id="d_aspd">${t.anim_opts.speeds.map(x => `<option${x === t.anim.speed ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></label>` : ""}
-      ${wx ? "" : `<label class="fl">Card effects <u class="hp" title="Prismatic: the glowing ring, glare and rising cards. Cascade: cards rising in. Shimmer: the ring and glare on cards (coming soon here). Gentle: only cards rising in. This no longer changes the background.">ⓘ</u><select id="d_astyle">${t.anim_opts.styles.map(x => `<option${x === t.anim.style ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></label>`}</div>`; })() : ""}
+      ${moving ? `<label class="fl">Speed <u class="hp" title="How fast the background moves.">ⓘ</u><select id="d_aspd">${t.anim_opts.speeds.map(x => `<option${x === t.anim.speed ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></label>` : ""}</div>`; })() : ""}
     <label class="fl" style="margin-top:10px">Text size <u class="hp" title="Makes the whole page smaller or larger on this device. Saved in this browser.">ⓘ</u>
     <select id="d_font">${[[11.5, "Smallest"], [12.5, "Smaller"], [13.5, "Default"], [15, "Larger"], [16.5, "Largest"]].map(([v, n]) => `<option value="${v}"${Math.abs(parseFloat(getComputedStyle(document.documentElement).fontSize) - v) < .3 ? " selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
   <div class="psec" data-s="tv"><div class="ptitle">TV mode</div><div class="pbox"><p class="hint">A big-screen view of the Overview and Cash Forecast, without the editing controls. Cast that tab to your TV.</p>
@@ -68,8 +67,8 @@ function panel() {
   $("d_theme").onchange = $("d_dark").onchange = look;
   $("d_name").onchange = () => { const n = $("d_name").value.trim(); api("/api/settings", {set: {app_name: n, name_asked: true}}).then(() => { S.meta.app_name = n; applyName(n); toast("Name saved."); }).catch(fail); };
   // animation choices save to your real settings (shared with the payday email) and the page restyles at once
-  const anim = () => api("/api/settings", {set: {animations: $("d_anim").checked, ...($("d_abg") ? {...($("d_astyle") ? {anim_style: $("d_astyle").value} : {}), anim_bg: $("d_abg").value, ...($("d_aspd") ? {anim_speed: $("d_aspd").value} : {})} : {})}}).then(() => api("/api/theme")).then(th => { applyTheme(th); panel(); }).catch(fail);
-  ["d_anim", "d_astyle", "d_abg", "d_aspd"].forEach(id => $(id) && ($(id).onchange = anim));
+  const anim = () => api("/api/settings", {set: {animations: $("d_anim").checked, ...($("d_abg") ? {anim_bg: $("d_abg").value, ...($("d_aspd") ? {anim_speed: $("d_aspd").value} : {})} : {})}}).then(() => api("/api/theme")).then(th => { applyTheme(th); panel(); }).catch(fail);
+  ["d_anim", "d_abg", "d_aspd"].forEach(id => $(id) && ($(id).onchange = anim));
   $("d_font").onchange = e => { document.documentElement.style.fontSize = e.target.value + "px"; try { localStorage.setItem("ft_font", e.target.value); } catch (err) {} if (FC.cargs && !$("fc").classList.contains("hide")) chart(...FC.cargs); };
   $("d_tvgo").onclick = () => window.open(`/?tv=${$("d_tv").value}`, "_blank");
   if ($("d_test")) $("d_test").onchange = e => api("/api/mode", {test: e.target.checked}).then(r => { toast(r.message); S.sel.clear(); return everything(); }).then(panel).catch(fail);

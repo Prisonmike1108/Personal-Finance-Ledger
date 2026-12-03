@@ -63,6 +63,8 @@ function renderOverview() {
   const o = S.ov; if (!o) return;
   const ver = /^\d{4}-\d{2}-\d{2}$/.test(S.meta.version || "") ? " · Updated " + new Date(S.meta.version + "T00:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}) : "";  // the date of the update this copy came from
   $("sub").textContent = (S.meta.test_mode ? "TEST DATA · Pay period" : "Pay period") + ver;
+  const nx = o.next_pc;  // planning: what the next paycheck would have if this one ends with its "Left this period"
+  $("nextpc").innerHTML = nx ? `<span>Next paycheck (${fmtD(nx.start)}) <u class="hp" title="Safe to spend for the next paycheck if this one ends with the Left this period amount, so budget money you haven't spent carries over. Picking that paycheck at the top shows a lower figure, which assumes the rest of this paycheck's budgets gets spent.">ⓘ</u></span><b${nx.safe < 0 ? ' class="neg"' : ""}>${money(nx.safe)}</b>` : "";
   $("safe").textContent = money(o.safe); $("safe").style.color = o.safe >= 0 ? "var(--green)" : "var(--red)";
   $("held").textContent = money(o.held) + " of budgets held back"; $("held").style.display = o.held > .005 ? "" : "none";
   const today = new Date(o.today + "T00:00:00"), len = o.days || 14, dn = Math.min(Math.max(Math.floor((today - new Date(o.start + "T00:00:00")) / 864e5) + 1, 0), len);
