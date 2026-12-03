@@ -1,5 +1,5 @@
 "use strict";
-// The left icon rail and its slide-out panel: pages (gear), appearance, TV mode, import, sample data.
+// The left icon rail and its slide-out panel: appearance, TV mode, import, sample data.
 // The Background dropdown, sorted into groups: the weather scenes together (shown without the "Weather: " prefix), Prismatic on its own, the patterns, then None.
 function bgOptions(list, cur) {
   const opt = (x, label) => `<option value="${esc(x)}"${x === cur ? " selected" : ""}>${esc(label || x)}</option>`;
@@ -24,10 +24,8 @@ document.addEventListener("click", e => { if (body.dataset.sec && !e.target.clos
 document.addEventListener("keydown", e => { if (e.key === "Escape" && body.dataset.sec) { const t = document.querySelector(`.rt[data-sec="${body.dataset.sec}"]`); closeSec(); t && t.focus(); } });
 
 function panel() {
-  const t = S.theme, p = $("panel"), pages = [...$("tabs").children].filter(b => b.style.display !== "none");
-  const cur = ($("tabs").querySelector(".on") || {}).dataset?.t;
+  const t = S.theme, p = $("panel");
   p.innerHTML = `
-  <div class="psec" data-s="menu"><div class="ptitle">Menu</div><div class="pnav"><ul>${pages.map(b => `<li data-t="${b.dataset.t}" class="${b.dataset.t === cur ? "on" : ""}" role="button" tabindex="0"><p>${esc(b.textContent)}</p></li>`).join("")}</ul></div></div>
   <div class="psec" data-s="look"><div class="ptitle">Appearance</div><div class="pbox">
     <label class="fl">Ledger name <u class="hp" title="Shown at the top of the page and in the browser tab. Leave blank for the default.">ⓘ</u><input type="text" id="d_name" maxlength="40" placeholder="Personal Finance Ledger" value="${esc(S.meta.app_name || "")}"></label>
     <label class="fl">Theme<select id="d_theme">${t.themes.map(x => `<option value="${x.key}"${x.key === t.theme ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
@@ -59,10 +57,11 @@ function panel() {
     const upd = () => { const on = [...d.querySelectorAll("input[data-c]:checked")].map(x => x.dataset.c);
       $("d_snap").href = "/api/snapshot" + (on.length ? "?" + on.map(c => "omit=" + encodeURIComponent(c)).join("&") : "");
       $("d_omit_sum").textContent = on.length ? `Leaving out ${on.length}: ${on.slice(0, 2).join(", ")}${on.length > 2 ? "…" : ""}` : "Leave out nothing"; };
-    d.onchange = upd;
+    // the ticks are remembered on this computer, so they stay until you change them
+    try { const kept = JSON.parse(localStorage.getItem("ft_snap_omit") || "[]"); d.querySelectorAll("input[data-c]").forEach(x => x.checked = kept.includes(x.dataset.c)); } catch (e) {}
+    upd();
+    d.onchange = e => { upd(); if (!e.target.dataset.c) return; try { localStorage.setItem("ft_snap_omit", JSON.stringify([...d.querySelectorAll("input[data-c]:checked")].map(x => x.dataset.c))); } catch (err) {} };
     $("d_omit_q").oninput = () => { const q = $("d_omit_q").value.trim().toLowerCase(); d.querySelectorAll("label.tog").forEach(l => l.style.display = l.textContent.toLowerCase().includes(q) ? "" : "none"); }; } }
-  p.querySelectorAll(".pnav li").forEach(li => li.onclick = () => { const b = $("tabs").querySelector(`[data-t="${li.dataset.t}"]`); if (b) b.click(); closeSec(); });
-  p.querySelectorAll(".pnav li").forEach(li => li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); li.click(); } });
   const look = () => api("/api/settings", {set: {theme: $("d_theme").value, dark_mode: $("d_dark").checked}}).then(() => api("/api/theme")).then(th => { applyTheme(th); panel(); renderOverview(); if (FC.init) computeAll(); }).catch(fail);
   $("d_theme").onchange = $("d_dark").onchange = look;
   $("d_name").onchange = () => { const n = $("d_name").value.trim(); api("/api/settings", {set: {app_name: n, name_asked: true}}).then(() => { S.meta.app_name = n; applyName(n); toast("Name saved."); }).catch(fail); };
@@ -98,8 +97,6 @@ function showMapping(f, data, pv) {
       scol: $("m_s").value, spending: $("m_sg").value, append: document.querySelector("input[name=imode]:checked").value === "append"})
     .then(r => { box.innerHTML = ""; $("d_file").value = ""; toast(r.message); return refreshAll().then(() => { $("d_imp_res").innerHTML = `<div class="ok">${esc(r.message)}</div>`; }); }).catch(fail);
 }
-// keep the menu's "current page" highlight right whenever a tab changes
-$("tabs").addEventListener("click", () => setTimeout(() => { const cur = ($("tabs").querySelector(".on") || {}).dataset?.t; document.querySelectorAll(".pnav li").forEach(li => li.classList.toggle("on", li.dataset.t === cur)); }, 0));
 // (app.js calls panel() once the theme and data have loaded)
 
 // TV mode: ?tv=1080 or ?tv=4k, a bigger, read-only view
