@@ -23,18 +23,6 @@ $("rail").onclick = e => { const t = e.target.closest(".rt"); if (!t) return;
 document.addEventListener("click", e => { if (body.dataset.sec && !e.target.closest("#panel, #rail")) closeSec(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && body.dataset.sec) { const t = document.querySelector(`.rt[data-sec="${body.dataset.sec}"]`); closeSec(); t && t.focus(); } });
 
-// Phone access: opens the ledger to phones on your home Wi-Fi, behind a PIN. Only this PC can change it.
-function phoneBox() {
-  const L = S.meta.lan || {}, local = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
-  if (!local) return `<p class="hint">Phone access is ${L.enabled ? "on" : "off"}. Change it on the PC the ledger runs on.</p>`;
-  return `<p class="hint">Use the ledger from a phone on the same Wi-Fi. Every phone has to enter your PIN. The connection is plain HTTP on your home network, so only turn this on at home.</p>
-    ${L.weak ? `<p class="hint" style="color:var(--red)"><b>Your PIN is too short.</b> Set one with 6 or more characters. Short PINs are easy to guess.</p>` : ""}
-    ${L.enabled ? `<p class="hint"><b>On.</b> ${L.urls && L.urls.length ? "Open " + L.urls.map(u => `<code>${esc(u)}</code>`).join(" or ") + " on your phone." : "Open this PC's network address on your phone."}</p>` : ""}
-    <label class="fl">${L.enabled ? "New PIN" : "Choose a PIN"} <u class="hp" title="6 to 32 characters, no spaces. Six or more digits is a good choice. It is stored scrambled, never as typed.">ⓘ</u><input type="password" id="d_pin" autocomplete="new-password" maxlength="32" placeholder="${L.has_pin && !L.enabled && !L.weak ? "leave blank to reuse your last PIN" : "6 or more characters"}"></label>
-    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${L.enabled ? `<button class="b pri" id="d_lan_pin">Change PIN</button><button class="b" id="d_lan_out" title="Every phone has to enter the PIN again.">Sign out all phones</button><button class="b" id="d_lan_off">Turn off</button>` : `<button class="b pri" id="d_lan_on">Turn on</button>`}</div>
-    <p class="hint">The first time, Windows may ask about the firewall: allow it on private networks.</p>`;
-}
-
 function panel() {
   const t = S.theme, p = $("panel"), pages = [...$("tabs").children].filter(b => b.style.display !== "none");
   const cur = ($("tabs").querySelector(".on") || {}).dataset?.t;
@@ -52,7 +40,6 @@ function panel() {
       ${wx ? "" : `<label class="fl">Card effects <u class="hp" title="Prismatic: the glowing ring, glare and rising cards. Cascade: cards rising in. Shimmer: the ring and glare on cards (coming soon here). Gentle: only cards rising in. This no longer changes the background.">ⓘ</u><select id="d_astyle">${t.anim_opts.styles.map(x => `<option${x === t.anim.style ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></label>`}</div>`; })() : ""}
     <label class="fl" style="margin-top:10px">Text size <u class="hp" title="Makes the whole page smaller or larger on this device. Saved in this browser.">ⓘ</u>
     <select id="d_font">${[[11.5, "Smallest"], [12.5, "Smaller"], [13.5, "Default"], [15, "Larger"], [16.5, "Largest"]].map(([v, n]) => `<option value="${v}"${Math.abs(parseFloat(getComputedStyle(document.documentElement).fontSize) - v) < .3 ? " selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
-  <div class="psec" data-s="lan"><div class="ptitle">Phone access</div><div class="pbox">${phoneBox()}</div></div>
   <div class="psec" data-s="tv"><div class="ptitle">TV mode</div><div class="pbox"><p class="hint">A big-screen view of the Overview and Cash Forecast, without the editing controls. Cast that tab to your TV.</p>
     <label class="fl">TV size <u class="hp" title="Match the window you cast: 1080p for a normal PC window, 4K if your screen is 4K at 100% scaling.">ⓘ</u><select id="d_tv"><option value="1080">1080p</option><option value="4k">4K</option></select></label>
     <button class="b" id="d_tvgo" style="margin-top:10px">Open TV mode</button></div><p class="hint pfoot">${S.meta.test_mode ? "Using sample data" : "Using your data"}</p></div>
@@ -79,11 +66,6 @@ function panel() {
   p.querySelectorAll(".pnav li").forEach(li => li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); li.click(); } });
   const look = () => api("/api/settings", {set: {theme: $("d_theme").value, dark_mode: $("d_dark").checked}}).then(() => api("/api/theme")).then(th => { applyTheme(th); panel(); renderOverview(); if (FC.init) computeAll(); }).catch(fail);
   $("d_theme").onchange = $("d_dark").onchange = look;
-  const lanSet = enabled => { const pin = ($("d_pin") || {}).value || ""; api("/api/lan/set", {enabled, pin}).then(r => { toast(r.message); return api("/api/meta"); }).then(m => { S.meta = m; panel(); }).catch(fail); };
-  if ($("d_lan_on")) $("d_lan_on").onclick = () => lanSet(true);
-  if ($("d_lan_pin")) $("d_lan_pin").onclick = () => { if (!$("d_pin").value.trim()) return toast("Type the new PIN first."); lanSet(true); };
-  if ($("d_lan_off")) $("d_lan_off").onclick = () => lanSet(false);
-  if ($("d_lan_out")) $("d_lan_out").onclick = () => api("/api/lan/set", {enabled: true, signout: true}).then(r => toast(r.message)).catch(fail);
   $("d_name").onchange = () => { const n = $("d_name").value.trim(); api("/api/settings", {set: {app_name: n, name_asked: true}}).then(() => { S.meta.app_name = n; applyName(n); toast("Name saved."); }).catch(fail); };
   // animation choices save to your real settings (shared with the payday email) and the page restyles at once
   const anim = () => api("/api/settings", {set: {animations: $("d_anim").checked, ...($("d_abg") ? {...($("d_astyle") ? {anim_style: $("d_astyle").value} : {}), anim_bg: $("d_abg").value, ...($("d_aspd") ? {anim_speed: $("d_aspd").value} : {})} : {})}}).then(() => api("/api/theme")).then(th => { applyTheme(th); panel(); }).catch(fail);

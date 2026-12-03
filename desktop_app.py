@@ -107,11 +107,6 @@ def main() -> int:
 
     srv = server.ThreadingHTTPServer(("127.0.0.1", port), server.Handler)  # this PC only
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
-        if server.lan_cfg().get("enabled"):  # phone access was left on
-            server.lan_start()
-    except Exception as e:
-        print(f"Phone access could not start: {e}")
     url = f"http://127.0.0.1:{port}"
     print(f"{APP_NAME} at {url}   data: {DATA}", flush=True)
     if no_window:

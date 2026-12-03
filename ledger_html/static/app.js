@@ -4,7 +4,7 @@ const money = (x, d = 2) => x == null ? "—" : (x < 0 ? "-" : "") + "$" + Math.
 const fmtD = s => new Date(s + "T00:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric"});
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const api = (url, body) => fetch(url, body === undefined ? {} : {method: "POST", headers: {"X-Ledger": "1"}, body: JSON.stringify(body)}).then(async r => {
-  const j = await r.json(); if (r.status === 401 && j.error === "PIN needed.") { location.reload(); return new Promise(() => {}); }  // phone access: the login ended, so show the PIN page
+  const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j; });
 let toastT; const toast = (m, bad) => { const t = $("toast"); t.textContent = m; t.style.borderColor = bad ? "var(--red)" : "var(--green)"; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); };
 const fail = e => toast(String(e.message || e), true);
@@ -90,9 +90,9 @@ function renderOverview() {
   $("chips").innerHTML = o.chips.map(c => { const s = stat(c.state), w = c.state === "paid" ? "Paid" : c.status;
     return `<div class="chip" style="background:color-mix(in srgb,${s.bg} 70%,var(--card));color:${s.fg}"><b>${new Date(c.date + "T00:00:00").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric"})}</b><br>${esc(c.item)}<br><b>${money(c.amount)}</b><br><small>${esc(w)}</small></div>`; }).join("");
   const k = o.kpis;
-  const helps = {Income: "Planned and extra income this pay period.", Expenses: "Bills + extras + budget spending so far.", "Left this period": "Rollover + income − expenses. Unspent budgets count as free cash, so this is higher than Safe to spend at the top, which holds them back."};
-  $("kpis").innerHTML = [["Income", k.income, "var(--k1)"], ["Expenses", k.expenses, "var(--k2)"], ["Left this period", k.left, "var(--k3)"]]
-    .map(([n, v, c]) => `<div class="kpi" style="--c:${c}"><span class="kl"><i></i>${n} <u title="${esc(helps[n])}">ⓘ</u></span><b>${money(v)}</b></div>`).join("");
+  const helps = {Income: "Planned and extra income this pay period.", "Planned expenses": "This paycheck's scheduled bills and budgets.", "Extra expenses": "Spending this paycheck that wasn't planned.", "Left this period": "Rollover + income − expenses. Unspent budgets count as free cash, so this is higher than Safe to spend at the top, which holds them back."};
+  $("kpis").innerHTML = [["Income", k.income, "var(--k1)"], ["Planned expenses", k.planned, "var(--k2)"], ["Extra expenses", k.extra, "var(--k4)"], ["Left this period", k.left, "var(--k3)"]]
+    .map(([n, v, c]) => `<div class="kpi" style="--c:${c}"><span class="kl"><i></i>${n} <u title="${esc(helps[n])}">ⓘ</u></span><b>${money(v)}</b>${n === "Extra expenses" && k.back > 0 ? `<small title="Money that came back to you for these extras (the paybacks listed under Extras). The amount above is before it.">${money(k.back)} paid back · ${money(k.extra - k.back)} after</small>` : ""}</div>`).join("");
   const fq = ($("tf_q").value || "").trim().toLowerCase(), ft = $("tf_t").value, fs = $("tf_s").value;
   const grp = l => l.type === "Budget" || l.type === "Limit" ? "budget" : l.state === "paid" ? "paid" : l.state === "overdue" ? "overdue" : l.state === "soon" ? "soon" : "upcoming";
   const shown = o.lines.filter(l => (!fq || l.item.toLowerCase().includes(fq)) && (!ft || l.type === ft) && (!fs || grp(l) === fs));

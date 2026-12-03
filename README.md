@@ -4,7 +4,7 @@ A budgeting app that runs on your own Windows PC or Mac. Set it to budget **ever
 bills, import a CSV or Excel export from your bank, and see what's safe to spend and where your cash is headed.
 
 **Private by design.** Everything stays on your computer. The app never connects to your bank, never signs in to anything,
-and only answers requests from your own PC unless you turn on Phone access (off by default, see below). No data is stored in this repo.
+and only answers requests from your own PC. No data is stored in this repo.
 
 ## Get the desktop app
 
@@ -26,7 +26,6 @@ Your numbers are kept in `%APPDATA%\Personal Finance Ledger\My Ledger Data` on W
 - **Analysis:** what each scheduled bill really cost, the biggest movers, and cards and loans judged against their minimums.
 - **Plan:** your income, bills, budgets, limits, one-time expenses and category rules.
 - **Looks:** themes, light and dark, and animated backgrounds including weather scenes.
-- **Phone access (optional):** use it from a phone on your home Wi-Fi, with a PIN. Off by default.
 
 ## If Windows blocks it (Smart App Control)
 
@@ -63,7 +62,7 @@ The app doesn't connect to your bank, so you bring the transactions in yourself:
 3. Repeat whenever you want things up to date; once a week is plenty. Importing the same dates twice is safe, because repeats
    are skipped.
 
-New transactions are sorted into categories using rules (**Plan** tab, then **Rules**). You sort a few by hand at first, and
+New transactions are sorted into categories using rules (**Plan** tab, then **Extras & rules**). You sort a few by hand at first, and
 after that most are filed automatically.
 
 ## Your data
@@ -82,16 +81,6 @@ Download the newer `Setup.exe` (or Mac zip) from the [latest release](https://gi
 - If something looks wrong, nothing is lost: use **Undo**, or restore a file from the `backups` folder.
 
 Want to change how it works, or build it yourself? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
-## Phone access
-
-The ledger normally answers only the PC it runs on. To use it from a phone on the same Wi-Fi:
-
-1. On the PC, open the ledger, then **Settings** (the gear), then **Phone access**.
-2. Pick a PIN (4 to 32 characters, six digits is a good choice) and click **Turn on**.
-3. On your phone, open the address it shows (something like `http://192.168.1.23:8600`) and enter the PIN.
-
-Good to know: the PC has to be on with the ledger running. The first time, Windows may ask about its firewall: allow it on private networks. It only works on your home network (devices on the internet are refused), the connection is plain HTTP, so use it at home, and only this PC can change the setting or the PIN. Turn it off in the same place. Changing the PIN signs every phone out. After five wrong PINs a device waits a minute.
 
 ## Run it from the source (advanced)
 
