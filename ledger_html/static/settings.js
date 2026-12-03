@@ -44,7 +44,7 @@ function panel() {
     <div class="pbox"><label class="tog"><input type="radio" name="imode" value="append" checked> Append (skip duplicates)</label><p class="hint">Adds new rows and skips anything already imported.</p>
     <label class="tog"><input type="radio" name="imode" value="replace"> Replace this file's dates</label><p class="hint">Swaps out bank rows on the dates the file covers; hand-entered ones stay.</p>
     <input type="file" id="d_file" accept=".csv,.xlsx,.xls"><div id="d_map"></div></div></div>
-  <div class="psec" data-s="share"><div class="ptitle">Share a snapshot</div><div class="pbox"><p class="hint">Save the Overview, Cash Forecast, Analysis and Plan tabs as one file, frozen on today's numbers. Send it to anyone: it opens in their browser by double-click, nothing to install. They can click around and try the what-if sliders, but nothing changes in your ledger and it does not update.</p>
+  <div class="psec" data-s="share"><div class="ptitle">Share a snapshot</div><div class="pbox"><p class="hint">Save the Overview and Cash Forecast tabs, plus a What if tab, as one file, frozen on today's numbers. Send it to anyone: it opens in their browser by double-click, nothing to install. It opens on the pay period selected at the top, and What if tries pretend expenses against that one. They can click around and try the what-if sliders, but nothing changes in your ledger and it does not update.</p>
     <p class="hint">It includes your amounts and the names of your bills and expenses, but not the Transactions list or your email settings.</p>
     <details class="msel" id="d_omit"><summary id="d_omit_sum">Leave out nothing</summary><div class="mselbox">
       <input type="search" id="d_omit_q" placeholder="Find a category" aria-label="Find a category">
@@ -60,6 +60,7 @@ function panel() {
     // the ticks are remembered on this computer, so they stay until you change them
     try { const kept = JSON.parse(localStorage.getItem("ft_snap_omit") || "[]"); d.querySelectorAll("input[data-c]").forEach(x => x.checked = kept.includes(x.dataset.c)); } catch (e) {}
     upd();
+    $("d_snap").onclick = () => { const u = new URL($("d_snap").href); u.searchParams.set("period", $("period").value); $("d_snap").href = u.pathname + u.search; };  // the file opens on the pay period selected now
     d.onchange = e => { upd(); if (!e.target.dataset.c) return; try { localStorage.setItem("ft_snap_omit", JSON.stringify([...d.querySelectorAll("input[data-c]:checked")].map(x => x.dataset.c))); } catch (err) {} };
     $("d_omit_q").oninput = () => { const q = $("d_omit_q").value.trim().toLowerCase(); d.querySelectorAll("label.tog").forEach(l => l.style.display = l.textContent.toLowerCase().includes(q) ? "" : "none"); }; } }
   const look = () => api("/api/settings", {set: {theme: $("d_theme").value, dark_mode: $("d_dark").checked}}).then(() => api("/api/theme")).then(th => { applyTheme(th); panel(); renderOverview(); if (FC.init) computeAll(); }).catch(fail);

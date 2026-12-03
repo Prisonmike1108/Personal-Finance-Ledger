@@ -1552,22 +1552,19 @@ def snap_omit(get: dict, omit: set) -> None:
         scrub(d)
 
 
-def snapshot_html(omit: set | None = None) -> str:
+def snapshot_html(omit: set | None = None, period: str = "") -> str:
     """One self-contained .html file: the pages, styles and scripts of this app plus the numbers they would have asked the server for,
     answered from the file itself. Nothing is sent anywhere and nothing is saved. It opens by double-click, so it can be emailed."""
     c = Ctx()
     st = HERE / "static"
     m = meta(c)
+    if any(p_["start"] == period for p_ in m["periods"]):
+        m["current"] = period  # open on the pay period that was selected when the file was saved (the What if tab uses it)
     cur = m["current"]
     m.update(needs_setup=False, email_enabled=False, can_undo=False, data_dir="", import_prompt=False, test_mode=False, dev_reload=False)
     get: dict = {"/api/meta": m, "/api/theme": theme_payload(), "/api/transactions": [], "/api/forecast": forecast_state(c)}
     for p_ in m["periods"]:
         get[f"/api/overview?period={p_['start']}"] = overview(c, p_["start"])
-        get[f"/api/plan?period={p_['start']}"] = plan_state(c, p_["start"])
-    an = clean(bills_trend(c, "", ""))
-    get["/api/analysis"] = an
-    for start in an.get("span", {}).get("all", [])[1:]:  # "Last 3" and "Last 6" start at one of these
-        get["/api/analysis?from=" + start["period"]] = clean(bills_trend(c, start["period"], ""))
     # the debt sliders ask for a payoff date at any amount, so answer from a grid of amounts and the nearest paycheck date
     debt: list = []
     rows = get["/api/forecast"].get("rows", [])
@@ -1622,7 +1619,7 @@ if(p==="/api/theme"||p==="/api/animcss"||p.startsWith("/weather/")){const k=awai
 if(p==="/api/forecast/debt"){const x=+sp.get("extra")||0,t=sp.get("through")||"";let b=null,bd=1e18;
  for(const e of D.debt){const d=Math.abs(e[0]-x)*1000+Math.abs(new Date(e[1])-new Date(t))/864e5;if(d<bd){bd=d;b=e[2];}}
  return res(b||{has_debt:false,owed:0});}
-let k=p;if(p==="/api/overview"||p==="/api/plan")k=p+"?period="+(sp.get("period")||D.cur);else if(p==="/api/analysis"&&sp.get("from")&&D.get[p+"?from="+sp.get("from")])k=p+"?from="+sp.get("from");
+let k=p;if(p==="/api/overview")k=p+"?period="+(sp.get("period")||D.cur);else if(p==="/api/analysis"&&sp.get("from")&&D.get[p+"?from="+sp.get("from")])k=p+"?from="+sp.get("from");
 return D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},404);};})();""")
     h = (st / "index.html").read_text(encoding="utf-8")
     h = re.sub(r'<link rel="stylesheet" href="(style|setup)\.css">', lambda mm: f"<style>{(st / (mm.group(1) + '.css')).read_text(encoding='utf-8')}</style>" if mm.group(1) == "style" else "", h)
@@ -1631,7 +1628,8 @@ return D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},40
     h = h.replace('<button class="b" id="undo" title="Put back the last file changed">Undo</button>',
                   f'<button id="undo" hidden></button><span class="snaptag" title="This file is a copy of the ledger on that day. Nothing in it changes.">Snapshot of {asof}</span>'
                   '<select id="snaptv" class="snaptag" aria-label="Screen size" title="TV mode: a bigger view for a TV, without the editing controls"><option value="">Normal view</option><option value="1080">TV 1080p</option><option value="4k">TV 4K</option></select>')
-    h = h.replace('<button data-t="tx">Transactions</button>', "").replace('<button data-t="em">Email</button>', "")
+    for t_, n_ in (("tx", "Transactions"), ("an", "Analysis"), ("pl", "Plan"), ("em", "Email")):
+        h = h.replace(f'<button data-t="{t_}">{n_}</button>', "")
     h = re.sub(r'(<nav class="rail".*?>)(.*?)(</nav>)', lambda mm: mm.group(1) + "".join(re.findall(r'<button class="rt" data-sec="look".*?</button>', mm.group(2), flags=re.S)) + mm.group(3), h, flags=re.S)
 
     def script(mm):
@@ -1641,6 +1639,9 @@ return D.get[k]!==undefined?res(D.get[k]):res({error:"Not in this snapshot."},40
         return "<script>" + (st / f"{n}.js").read_text(encoding="utf-8").replace("</script", "<\\/script") + "</script>"
     h = re.sub(r'<script src="(\w+)\.js"></script>', script, h)
     # the snapshot's data and its stand-in for the server go first, before any page script runs
+    h = h.replace('<button data-t="fc">Cash Forecast</button>', '<button data-t="fc">Cash Forecast</button><button data-t="wi">What if</button>', 1)
+    h = h.replace('<section id="setup"', '<section id="wi" class="hide"></section>\n\n  <section id="setup"', 1)
+    h = h.replace("</body>", "<script>" + (st / "snapwhatif.js").read_text(encoding="utf-8").replace("</script", "<\\/script") + "</script></body>", 1)
     tv = ("""(()=>{const sel=document.getElementById("snaptv"),ov=()=>document.querySelector('#tabs [data-t=ov]');
 let cur="";const zoom=()=>{const v=cur,want=v==="4k"?2:v?1.35:1;document.body.style.zoom=v?Math.max(1,Math.min(want,innerWidth/1250)):"";};  // never zoom so far that the page drops to its narrow layout (media queries ignore the zoom)
 const set=v=>{cur=v;document.body.classList.toggle("tv",!!v);zoom();sel.value=v||"";if(v)ov().click();};addEventListener("resize",zoom);
@@ -1714,7 +1715,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(transactions(Ctx()))
             if u.path == "/api/snapshot":
                 name = f"Ledger snapshot {date.today().isoformat()}.html"
-                return self._send(snapshot_html(set(parse_qs(u.query).get("omit", []))).encode("utf-8"), ctype="text/html; charset=utf-8",
+                return self._send(snapshot_html(set(parse_qs(u.query).get("omit", [])), q.get("period", "")).encode("utf-8"), ctype="text/html; charset=utf-8",
                                   headers={"Content-Disposition": f'attachment; filename="{name}"'})
             if u.path == "/api/animcss":
                 return self._send(anim_css_html().encode(), ctype="text/css; charset=utf-8")
